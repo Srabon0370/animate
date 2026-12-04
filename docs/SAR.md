@@ -1,0 +1,120 @@
+# SAR — script animation render
+
+Give SAR a script; it renders a finished animated video and publishes it to a phone-friendly
+download page. No storyboards to approve, no agent in the loop.
+
+```bash
+SAR -V script.txt          # vertical 9:16, 1080x1920
+SAR -H script.txt          # horizontal 16:9, 1920x1080
+```
+
+Each line of the script becomes one shot:
+
+| line | becomes |
+|---|---|
+| `Why paper remembers.` | the title card (2s) |
+| `Every fold is a decision you cannot take back.` | a held shot, cut on the 8th grid |
+| `So fold slowly, and mean it.` | the payoff: silence, then the loudest hit, held |
+
+Optional front matter at the top (`title:`, `style:`, `bpm:`), one known key per line.
+
+## The narrator
+
+Every line is also spoken, so the finished video is narrated without anyone listening through it first:
+
+- **Voice**: Microsoft Edge's free neural voices (the `msedge-tts` package), no key and no account.
+  `--voice andrew` (default), `brian`, `ryan`, `william`, or any Edge voice `ShortName`.
+  Each line is a separate take in `pieces/<name>/voice/`, so a re-take stays per line.
+- **The voice is the clock**: `tools/voice.mjs` lays the takes out on one timeline with a beat of
+  air between lines, and the picture cuts land just before each spoken line, on the 8th grid.
+  The last shot opens a beat early and holds through a real silence before the payoff line.
+- **Music ducks under the voice** automatically (`music: -13` in `piece.json`), then the mix is
+  brought to -14 LUFS.
+- **Sound design is synthesized, not licensed** (`lib/compose.mjs` score): a paper swish as each
+  sheet is placed, a rustle under a line that is about paper, a riser into the payoff, the held chord.
+  Lines drive the choice; there is no fixed sound bed.
+- **Captions**: the drawn captions stay, so the video also reads on mute.
+- `--no-voice` renders silent (the score alone). If the network blocks the voices, SAR warns and
+  renders silent instead of failing.
+
+## Options
+
+```
+--style <name>     style kit (default cut-paper)
+--bpm <n>          tempo and cut grid (default 120)
+--name <slug>      piece folder name under pieces/
+--workers <n>      parallel render pages (default 4)
+--no-publish       render only
+--no-review        skip the measured review pass
+--keep-frames      keep the rendered PNG frames
+--cap-scale <n>    multiply caption size
+
+SAR publish pieces/<name>   re-upload an existing render
+```
+
+The finished MP4 is `pieces/<name>/renders/share.mp4` (a smaller encode) and `final.mp4` (master).
+The render loop deletes its PNG frames afterwards unless `--keep-frames` is passed.
+
+## How it works
+
+1. **Parse** (`lib/script.mjs`) — one line per beat; length follows ~2.4 words/s, rounded to the
+   8th grid; the last line is held.
+2. **Narrate** (`lib/narrate.mjs`) — one free Edge neural take per line, then `tools/voice.mjs`
+   (`lib/render.mjs makeVoice`) writes `voice/voice.wav` + `voice.json`; with `--no-voice`, skipped.
+3. **Compose** (`lib/compose.mjs`) — writes a real piece into `pieces/<name>/`: `src/head.html`
+   (TIMELINE: shots, cuts, acts, cues), `src/scenes.js` (the generated beats + `lib/sar-scene.js`),
+   `src/score.js` (pad, plucks on the cuts, a real silence, a payoff hit), `src/bridges.js`
+   (hard cuts only), `piece.json`. Everything is drawn in fractions of the frame, so the same
+   generator lays out vertical and horizontal without cropping.
+4. **Build** with the repo's own `tools/build.mjs`, then **text-check** (`tools/textcheck.mjs`) —
+   the fast measured check for text cut off, overlapping, or under the phone UI. On failure the
+   captions shrink and the piece is rebuilt (up to 2 times).
+5. **Render** with `tools/export.mjs --share` (Playwright frames -> WAV -> MP4, the voice mixed
+   over the score, loudness -14 LUFS).
+6. **Review** with `tools/review.mjs`: cuts vs the beat grid, story arc, dead beats, text, sound,
+   narration density and word hits.
+   The summary prints; the full report is `renders/review.txt`.
+7. **Publish** (`lib/publish.mjs`) — uploads the MP4 + poster to the gallery Worker, which stores
+   the video in R2 and its metadata in D1 under an unguessable 24-hex id, and prints a download
+   link plus the gallery link.
+
+## Delivery: the gallery Worker (`site/`)
+
+- `POST /api/upload` — bearer `SAR_UPLOAD_TOKEN`; stores the MP4 in R2 (`FILES`) and a row in D1 (`DB`).
+- `GET /v/<id>` — the MP4 with `Content-Disposition: attachment`, so a phone tap saves the file;
+  `?inline=1` plays it instead.
+- `GET /t/<id>.jpg` — the poster frame.
+- `GET /api/videos?k=<SAR_VIEW_KEY>` and `GET /?k=…` — the gallery list.
+- No sign-in in v1: uploads need the token, downloads are unguessable ids, the list needs the view key.
+
+`SAR` reads `.env` in the repo root:
+
+```
+SAR_SITE_URL=https://<your-site>
+SAR_UPLOAD_TOKEN=…        # Worker secret, same name
+SAR_VIEW_KEY=…            # Worker secret, same name
+```
+
+## Setup on a machine without root (like this VM)
+
+```bash
+npm install
+npx playwright install chromium
+python3 scripts/sar-browser-deps.py   # local sysroot: Chromium's GUI libs, fontconfig + fonts, a static ffmpeg
+```
+
+`lib/render.mjs` points `PATH`, `LD_LIBRARY_PATH`, `FONTCONFIG_FILE` at `~/.local/sar-bin` and
+`~/.local/sar-sysroot`, so the repos's tools find ffmpeg and the handwriting fonts without system
+packages. On a machine with ffmpeg, fontconfig and a handwriting font installed, those env vars are
+not needed.
+
+## Limits
+
+- The look is one deterministic layout system (cut-paper): paper cards, the spark hero, handwritten
+  captions. It is consistent, not bespoke illustration.
+- The narrator is a free, unofficial Edge voice endpoint: natural and free, but it can change or
+  block; SAR then warns and renders silent. --no-voice skips it when it is not wanted.
+- Music and sound design are synthesized in code; no licensed track or sample library.
+- `tools/build.mjs` forbids `data:` URIs and http(s) URLs in the page, so fonts must be installed
+  locally, not linked.
+- The review is measured (timing, text, loudness); it is not a taste check.
