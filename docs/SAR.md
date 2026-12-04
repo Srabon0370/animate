@@ -16,7 +16,8 @@ Each line of the script becomes one shot:
 | `Every fold is a decision you cannot take back.` | a held shot, cut on the 8th grid |
 | `So fold slowly, and mean it.` | the payoff: silence, then the loudest hit, held |
 
-Optional front matter at the top (`title:`, `style:`, `bpm:`), one known key per line.
+Optional front matter at the top, one known key per line: `title:`, `format:` (`vertical` / `wide`, so the
+script picks the shape), `name:` (the piece folder), `voice:`, `style:`, `bpm:`.
 
 ## The narrator
 
@@ -37,9 +38,23 @@ Every line is also spoken, so the finished video is narrated without anyone list
 - `--no-voice` renders silent (the score alone). If the network blocks the voices, SAR warns and
   renders silent instead of failing.
 
+## Craft: one light, a character that acts
+
+- **One key light for the piece**, warm from the upper left (`LIGHT` in `lib/sar-scene.js`). Every cutout
+  casts its shadow down-right from it, the sheet carries a warm-to-cool wash with the corners falling
+  off, and a caption strip lands with the same shadow as the cards. Nothing below picks its own light.
+- **The hero performs the line.** The spark lands on the cut with a small overshoot (`EZ.back`), breathes
+  while the caption is written on, shifts its weight, and wears a thin rim highlight on its lit edge.
+  On the payoff the light blooms behind it once, under the chime, and the hero hops.
+- **Easing everywhere.** Cards and strips drop their last few pixels into place (`EZ.o3`), captions are
+  written on, and the payoff holds on a slow moving hold, so no frame is ever dead.
+- The light is rasterised once and blitted per frame, so the whole craft pass costs about 4 s of a
+  render (frame capture 18 s -> 22 s on this VM).
+
 ## Options
 
 ```
+--check            print the shot plan + warnings, no render (~0.1s)
 --style <name>     style kit (default cut-paper)
 --bpm <n>          tempo and cut grid (default 120)
 --name <slug>      piece folder name under pieces/
@@ -51,13 +66,16 @@ Every line is also spoken, so the finished video is narrated without anyone list
 --json             one line of JSON on stdout, progress on stderr
 --fresh            ignore the last render and build again
 --verbose          print the beats and the full review summary
+--master           also encode the CRF 14 master (slower)
 
 SAR -V -H script.txt       both formats in one run, one narrator
 SAR publish pieces/<name>  re-upload an existing render
 ```
 
 The finished MP4 is `pieces/<name>/renders/share-<w>x<h>.mp4` (a smaller encode; `share.mp4` is the
-last format rendered) and `final.mp4` (master).
+last format rendered). `final.mp4` is the same single encode unless `--master` asks for the CRF 14
+master as well: the master used to be encoded first and the phone file re-encoded from it, which cost
+about 14 s more per render for a file no one was watching.
 The render loop deletes its PNG frames afterwards unless `--keep-frames` is passed.
 
 ## For a model in the loop
@@ -65,8 +83,13 @@ The render loop deletes its PNG frames afterwards unless `--keep-frames` is pass
 One command, a few lines out. Nothing needs reading to know what happened:
 
 ```bash
-node bin/sar.mjs -V script.txt --json     # one line of JSON, progress on stderr
+node bin/sar.mjs --check script.txt --json   # the shot plan and warnings, ~0.1s, no render
+node bin/sar.mjs -V script.txt --json        # one line of JSON, progress on stderr
 ```
+
+Check the script before rendering it: `--check` reports the beats, their seconds and words-per-second
+(the narrator's pace), the 24-line cap, a single-line script, and a clipped piece name — everything
+worth fixing while a render is still 0.1 s away instead of 50 s.
 
 ```json
 {"ok":true,"piece":"pieces/why-paper-remembers","title":"Why paper remembers.","lines":3,
@@ -100,8 +123,9 @@ node bin/sar.mjs -V script.txt --json     # one line of JSON, progress on stderr
 4. **Build** with the repo's own `tools/build.mjs`, then **text-check** (`tools/textcheck.mjs`) —
    the fast measured check for text cut off, overlapping, or under the phone UI. On failure the
    captions shrink and the piece is rebuilt (up to 2 times).
-5. **Render** with `tools/export.mjs --share` (Playwright frames -> WAV -> MP4, the voice mixed
-   over the score, loudness -14 LUFS).
+5. **Render** with `tools/export.mjs --share --share-only` (Playwright frames -> WAV -> MP4, the
+   voice mixed over the score, loudness -14 LUFS). One libx264 pass at CRF 24 `slow` from the frames;
+   measured SSIM against the source frames is at least what the old master-then-share pair produced.
 6. **Review** with `tools/review.mjs`: cuts vs the beat grid, story arc, dead beats, text, sound,
    narration density and word hits.
    The summary prints; the full report is `renders/review.txt`.

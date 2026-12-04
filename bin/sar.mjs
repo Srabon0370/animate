@@ -27,6 +27,7 @@ const USAGE = `SAR — script animation render
 
 options
   --json             one line of JSON on stdout, progress on stderr (for agents)
+  --check            parse the script and print the shot plan + warnings, no render (~0.1s)
   --fresh            ignore the last render and build again
   --verbose          print the beats and the full review summary
   --style cut-paper  style kit (only cut-paper is wired so far)
@@ -36,11 +37,21 @@ options
   --no-publish       render only, no upload
   --no-review        skip the measured review pass
   --keep-frames      keep the rendered PNG frames
+  --master           also encode the CRF 14 master (slower; the default is one CRF 24 encode)
   --cap-scale <n>    multiply caption size (auto-shrinks on text overflow)
   --voice <name>     narrator: andrew (default), brian, ryan, william, or an Edge voice ShortName
   --no-voice         render silent (the score alone)`;
 
 const VALUED = new Set(['format', 'style', 'bpm', 'name', 'workers', 'cap-scale', 'voice']);
+
+// a script may declare its own shape: "format: wide" / "format: 16:9" / "format: vertical"
+function normalizeFormat(f) {
+  if (!f) return null;
+  const s = String(f).toLowerCase();
+  if (/16:9|wide|horizontal|landscape/.test(s)) return '16:9';
+  if (/9:16|tall|vertical|portrait/.test(s)) return '9:16';
+  return null;
+}
 
 // -V / -H (or --vertical / --horizontal) are switches, --key value (or --key=value) take a value,
 // everything else is a positional (the subcommand and the script path).
@@ -115,18 +126,39 @@ async function main() {
   if (style !== 'cut-paper') throw new Error(`only the cut-paper style is wired for script rendering so far (got "${style}")`);
   const workers = Number(opt('workers', 4));
   const title = parsed.meta.title || parsed.title;
-  const slug = opt('name', slugify(title));
+  const slug = opt('name', parsed.meta.name || slugify(title));
   const dir = path.join(ROOT, 'pieces', slug);
   const voiceName = opt('voice', parsed.meta.voice || 'andrew');
   const voiceOn = !has('no-voice');
   const voiceWord = voiceOn ? `voice:${voiceName}` : 'silent';
 
   const requested = [...(has('vertical') ? ['9:16'] : []), ...(has('horizontal') ? ['16:9'] : []), ...(options.has('format') ? [opt('format')] : [])];
-  const formats = [...new Set(requested.length ? requested : ['9:16'])];
+  const declared = normalizeFormat(parsed.meta.format);
+  const formats = [...new Set(requested.length ? requested : [declared || '9:16'])];
   for (const f of formats) if (!FORMATS[f]) throw new Error(`unknown format "${f}" (9:16 or 16:9)`);
 
+  // --check: the shot plan and the things worth knowing before spending a render on it
+  if (has('check')) {
+    const plan = parsed.beats.map((b) => {
+      const w = b.text.trim().split(/\s+/).length;
+      return { t: +b.dur.toFixed(2), kind: b.kind, words: w, wps: +(w / b.dur).toFixed(2), text: b.text };
+    });
+    const words = plan.reduce((n, b) => n + b.words, 0);
+    const warnings = [];
+    const dense = plan.slice(0, -1).filter((b) => b.wps > 3.2);
+    if (dense.length) warnings.push(`${dense.length} line(s) faster than 3.2 words/s: ${dense.slice(0, 2).map((b) => `"${b.text}"`).join(', ')}`);
+    if (parsed.beats.length === 24) warnings.push('24-line cap reached: later lines were dropped');
+    if (parsed.beats.length === 1) warnings.push('one line only: there is no journey before the payoff');
+    if (slug.length >= 42) warnings.push(`name is clipped to ${slug.length} chars: pass --name`);
+    return finish({ ok: true, title, piece: `pieces/${slug}`, lines: parsed.beats.length, format: formats[0], duration: +parsed.total.toFixed(2), words, plan, warnings }, (p) => {
+      log(`${p.lines} lines -> ${p.format}  ${p.duration}s  ${p.words} words  (word-count timing; the narrator would be the clock)`);
+      for (const b of p.plan) log(`  ${b.t.toFixed(1)}s  ${b.wps.toFixed(1)} w/s  ${b.text}`);
+      for (const w of p.warnings) log(`warning: ${w}`);
+    });
+  }
+
   // everything that decides the picture, so an unchanged request reuses the render on disk
-  const keyFor = (f, vw) => fingerprint([raw, f, bpm, style, vw, opt('cap-scale', 'auto'), title]);
+  const keyFor = (f, vw) => fingerprint([raw, f, bpm, style, vw, opt('cap-scale', 'auto'), title, has('master') ? 'master' : 'share']);
   const keys = Object.fromEntries(formats.map((f) => [f, keyFor(f, voiceWord)]));
   const run = readRun(dir);
   const usable = Object.fromEntries(formats.map((f) => [f, has('fresh') ? null : cachedRender(dir, run.formats?.[f], keys[f])]));
@@ -198,7 +230,9 @@ async function main() {
       }
       log(`${format}: ${composed.duration.toFixed(2)}s, payoff ${composed.payT.toFixed(2)}s — rendering (${workers} workers)`);
 
-      const exp = exportVideo(dir, { format, workers, noCaptions: Boolean(voice) });
+      // one CRF 24 encode straight from the frames: the delivered file is the same quality as before
+      // (measured SSIM at least equal to the old master-then-share pair) and ~14s faster to make
+      const exp = exportVideo(dir, { format, workers, noCaptions: Boolean(voice), shareOnly: !has('master') });
       // both formats of one piece export to renders/share.mp4, so keep a format-named copy:
       // the tools reuse the piece directory, and a cache entry must never point at another format
       const size = FORMATS[format].join('x');

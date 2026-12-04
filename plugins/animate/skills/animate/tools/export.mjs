@@ -17,7 +17,7 @@
 // voice:    piece.json "voice": { "file": "voice/voice.wav", "music": -14, "gain": 0 } — the voice-over (tools/voice.mjs)
 //           over the score: the score at "music" dB, ducked a little more while the voice speaks, then -14 LUFS
 //
-// usage: node tools/export.mjs pieces/<name> [--from N] [--to N] [--workers 4] [--no-audio] [--no-mux] [--no-captions] [--only-audio] [--share] [--gpu] [--format F | --formats A,B] [--blur N]
+// usage: node tools/export.mjs pieces/<name> [--from N] [--to N] [--workers 4] [--no-audio] [--no-mux] [--no-captions] [--only-audio] [--share] [--share-only] [--gpu] [--format F | --formats A,B] [--blur N]
 import { createRequire } from 'node:module';
 import { execSync, spawnSync } from 'node:child_process';
 import fs from 'node:fs';
@@ -34,7 +34,7 @@ function loadPlaywright() {
 }
 const { chromium } = loadPlaywright();
 
-const USAGE = 'usage: node tools/export.mjs pieces/<name> [--from N] [--to N] [--workers 4] [--no-audio] [--no-mux] [--no-captions] [--only-audio] [--share] [--gpu] [--format F | --formats A,B] [--blur N]';
+const USAGE = 'usage: node tools/export.mjs pieces/<name> [--from N] [--to N] [--workers 4] [--no-audio] [--no-mux] [--no-captions] [--only-audio] [--share] [--share-only] [--gpu] [--format F | --formats A,B] [--blur N]';
 const argv = process.argv.slice(2);
 if (!argv[0] || argv[0].startsWith('--')) { console.error(USAGE); process.exit(2); }
 const ROOT = path.resolve(argv[0]);
@@ -169,7 +169,21 @@ if (!flag('no-audio')) {
 await browser.close();
 
 const full = from === 0 && to === meta.frames - 1;
-if (!flag('no-mux') && !onlyAudio && full) {
+// --share-only: the phone file is the only encode. One libx264 pass at CRF 24 straight from the
+// frames, instead of a CRF 14 master plus a second-generation re-encode of it; final.mp4 becomes a
+// copy of that file because the review and the other tools read final.mp4.
+if (!flag('no-mux') && !onlyAudio && full && flag('share-only')) {
+  const share = path.join(RENDERS, opt('out', `share${SUFFIX}.mp4`)), final = path.join(RENDERS, `final${SUFFIX}.mp4`);
+  const args = ['-y', '-hide_banner', '-loglevel', 'error',
+    '-framerate', String(meta.fps), '-i', path.join(FR, 'f%04d.png'),
+    ...(fs.existsSync(wavPath) && !flag('no-audio') ? ['-i', wavPath, '-map', '0:v:0', '-map', '1:a:0', '-c:a', 'aac', '-b:a', '192k'] : ['-map', '0:v:0']),
+    '-c:v', 'libx264', '-preset', 'slow', '-crf', '24', '-pix_fmt', 'yuv420p', '-r', String(meta.fps),
+    '-frames:v', String(meta.frames), '-movflags', '+faststart', share];
+  const r = spawnSync('ffmpeg', args, { stdio: 'inherit' });
+  if (r.status !== 0) { console.error('ffmpeg failed'); process.exit(1); }
+  fs.copyFileSync(share, final);
+  console.log('wrote', share, '(single encode; final.mp4 is the same file)');
+} else if (!flag('no-mux') && !onlyAudio && full) {
   const out = path.join(RENDERS, opt('out', `final${SUFFIX}.mp4`));
   const args = ['-y', '-hide_banner', '-loglevel', 'error',
     '-framerate', String(meta.fps), '-i', path.join(FR, 'f%04d.png'),
@@ -205,7 +219,7 @@ if (onlyAudio && !flag('no-mux') && fs.existsSync(path.join(RENDERS, `final${SUF
   console.log('remuxed the new audio into', path.join(RENDERS, `final${SUFFIX}.mp4`));
 }
 // --share: a smaller encode for sending to a phone (CRF 24)
-if (flag('share') && fs.existsSync(path.join(RENDERS, `final${SUFFIX}.mp4`))) {
+if (flag('share') && !flag('share-only') && fs.existsSync(path.join(RENDERS, `final${SUFFIX}.mp4`))) {
   const out = path.join(RENDERS, `share${SUFFIX}.mp4`);
   const r = spawnSync('ffmpeg', ['-y', '-hide_banner', '-loglevel', 'error', '-i', path.join(RENDERS, `final${SUFFIX}.mp4`), '-c:v', 'libx264', '-crf', '24', '-preset', 'slow',
     '-pix_fmt', 'yuv420p', '-c:a', 'aac', '-b:a', '192k', '-movflags', '+faststart', out], { stdio: 'inherit' });
