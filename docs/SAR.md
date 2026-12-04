@@ -48,12 +48,43 @@ Every line is also spoken, so the finished video is narrated without anyone list
 --no-review        skip the measured review pass
 --keep-frames      keep the rendered PNG frames
 --cap-scale <n>    multiply caption size
+--json             one line of JSON on stdout, progress on stderr
+--fresh            ignore the last render and build again
+--verbose          print the beats and the full review summary
 
-SAR publish pieces/<name>   re-upload an existing render
+SAR -V -H script.txt       both formats in one run, one narrator
+SAR publish pieces/<name>  re-upload an existing render
 ```
 
-The finished MP4 is `pieces/<name>/renders/share.mp4` (a smaller encode) and `final.mp4` (master).
+The finished MP4 is `pieces/<name>/renders/share-<w>x<h>.mp4` (a smaller encode; `share.mp4` is the
+last format rendered) and `final.mp4` (master).
 The render loop deletes its PNG frames afterwards unless `--keep-frames` is passed.
+
+## For a model in the loop
+
+One command, a few lines out. Nothing needs reading to know what happened:
+
+```bash
+node bin/sar.mjs -V script.txt --json     # one line of JSON, progress on stderr
+```
+
+```json
+{"ok":true,"piece":"pieces/why-paper-remembers","title":"Why paper remembers.","lines":3,
+ "formats":[{"format":"9:16","video":"renders/share.mp4","bytes":3239170,"duration":9.453,
+ "sha256":"4e68d5cd…","checks":"text: PASS (…)","review":"PASS","cached":false,"download":"…"}],
+ "warnings":[],"tookMs":118300}
+```
+
+- The same result is also written to `pieces/<name>/renders/run.json`, so a later step reads
+  ~1 KB instead of the log.
+- **A run is fingerprinted.** Script text, format, BPM, style, voice, `--cap-scale` and the generator
+  version go into a key stored with the render; unchanged, SAR publishes the MP4 on disk in about a
+  second instead of rendering again. Change one line and only the changed voice takes are re-synthesized
+  (`--fresh` forces everything).
+- **`-V -H` together** renders both formats from one narrator, one voice timeline and one result.
+- The review runs in the background while the upload happens, so the checks do not add a wait.
+- `ok:false` plus `error` is the failure shape (exit code 1); `warnings` carries a degraded run
+  (narrator unreachable, review or upload failed) while the MP4 still exists.
 
 ## How it works
 

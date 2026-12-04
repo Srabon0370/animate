@@ -10,6 +10,7 @@ plugins/**/review/
 
 # SAR
 pieces/
+.sar-cache/
 .env
 .sar-token
 .sar-view-key
