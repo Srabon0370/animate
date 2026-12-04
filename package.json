@@ -10,6 +10,8 @@
   },
   "scripts": {
     "sar": "node bin/sar.mjs",
+    "share": "node scripts/sar-share.mjs",
+    "gallery": "node scripts/sar-preview-server.mjs",
     "setup": "python3 scripts/sar-browser-deps.py"
   },
   "dependencies": {

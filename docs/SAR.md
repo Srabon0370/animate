@@ -95,6 +95,19 @@ SAR_UPLOAD_TOKEN=…        # Worker secret, same name
 SAR_VIEW_KEY=…            # Worker secret, same name
 ```
 
+### When the gallery cannot deploy
+
+Sites can refuse a deployment (`Hosting usage is being checked`) and leave the Worker offline.
+Two fallbacks keep the finished MP4 reachable from a phone:
+
+- **The local gallery page** — `node scripts/sar-preview-server.mjs` serves `site/public/index.html`
+  with the same rows and a Download button per piece; show it in the Freebuff Browser panel
+  (`cloud_show_dev_server`, port 3000) and tap Download. It reuses the render on disk, so it needs
+  no upload at all.
+- **A mirror link** — `node scripts/sar-share.mjs [pieces/<name> ...]` uploads each
+  `renders/share.mp4` to gofile and prints a public link that downloads in a phone browser.
+  Free gofile links last 10 days from the last download, so treat them as a hand-off, not storage.
+
 ## Setup on a machine without root (like this VM)
 
 ```bash
