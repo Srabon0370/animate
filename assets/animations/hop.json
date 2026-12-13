@@ -1,0 +1,12 @@
+{
+  "id": "hop",
+  "loop": true,
+  "speed": 0.95,
+  "amp": 52,
+  "notes": "crouch, up, land; squash at the bottom",
+  "created": "2026-12-05",
+  "tags": [
+    "action",
+    "hop"
+  ]
+}

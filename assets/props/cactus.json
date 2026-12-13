@@ -1,0 +1,13 @@
+{
+  "id": "cactus",
+  "name": "cactus",
+  "type": "cactus",
+  "piece": "first-rain-look",
+  "scale": 1,
+  "tags": [
+    "cactus",
+    "prop"
+  ],
+  "created": "2026-12-11",
+  "notes": "paper cutout: cactus"
+}

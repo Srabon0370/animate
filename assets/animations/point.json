@@ -1,0 +1,12 @@
+{
+  "id": "point",
+  "once": true,
+  "speed": 0.45,
+  "amp": 1,
+  "notes": "arm out, gaze follows",
+  "created": "2026-12-05",
+  "tags": [
+    "action",
+    "point"
+  ]
+}

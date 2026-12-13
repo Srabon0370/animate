@@ -1,0 +1,12 @@
+{
+  "id": "look",
+  "once": true,
+  "speed": 1.2,
+  "amp": 0.55,
+  "notes": "head turns, eyes lead",
+  "created": "2026-12-05",
+  "tags": [
+    "action",
+    "look"
+  ]
+}

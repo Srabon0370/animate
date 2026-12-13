@@ -13,27 +13,43 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { parseScript } from '../lib/script.mjs';
 import { compose, slugify, ROOT, FORMATS } from '../lib/compose.mjs';
-import { setupPath, build, textcheck, exportVideo, makeVoice, makePoster, reviewAsync, probe, cleanFrames } from '../lib/render.mjs';
+import { setupPath, build, textcheck, exportVideo, makeVoice, makePoster, makeBoard, makeStills, reviewAsync, probe, cleanFrames } from '../lib/render.mjs';
+import { analyze } from '../lib/story.mjs';
+import { bundle, ensurePropNames, studioBundle, ensureStudioDefaults, listAssets, searchAssets, setDry, mergeCharacters } from '../lib/assets.mjs';
 import { narrate } from '../lib/narrate.mjs';
-import { publish } from '../lib/publish.mjs';
+import { deliver } from '../lib/deliver.mjs';
+import { direct, applyPlan, planLine, SHOTS, SETS } from '../lib/direct.mjs';
+import { writeCaptions } from '../lib/captions.mjs';
 import { fingerprint, readRun, writeRun, sha256File, cachedRender } from '../lib/cache.mjs';
+import { runQC, writeQC } from '../lib/qc.mjs';
+import { repairScenes, sceneWindows, scenesForTimes } from '../lib/repair.mjs';
 
 const USAGE = `SAR — script animation render
 
-  SAR -V <script>          vertical (9:16, 1080x1920)
+  SAR <script>             horizontal (16:9, 1920x1080) — the default
   SAR -H <script>          horizontal (16:9, 1920x1080)
+  SAR -V <script>          vertical (9:16, 1080x1920)
   SAR -V -H <script>       both formats in one run, one narrator
-  SAR publish <piece dir>  upload an already-rendered piece
+  SAR assets [query]       search the asset library (characters, places, props, rigs, actions)
+  SAR assets --merge       fold duplicate character files into one design per name
+  SAR selftest             check every sample script and the library, no render (~2s)
+  SAR share <piece dir>    re-upload an already-rendered piece
 
 options
   --json             one line of JSON on stdout, progress on stderr (for agents)
+  --plan             print the director's shot plan (what to change before rendering)
+  --plan-file <f>    override shots from a JSON plan before rendering
   --check            parse the script and print the shot plan + warnings, no render (~0.1s)
+  --stills <t[,t]>   draw those seconds as a contact sheet only (a look check in ~20s, no video)
   --fresh            ignore the last render and build again
+  --repair           check the delivered film and fix only it (cached work reused)
+  --repair <n[,n]>   re-render those scenes (storyboard scene numbers) and splice them in
   --verbose          print the beats and the full review summary
   --style cut-paper  style kit (only cut-paper is wired so far)
   --bpm <n>          tempo and cut grid (default 120)
   --name <slug>      piece folder name
   --workers <n>      parallel render pages (default 4)
+  --kind <k>         with the assets command: characters, environments, props, rigs or animations
   --no-publish       render only, no upload
   --no-review        skip the measured review pass
   --keep-frames      keep the rendered PNG frames
@@ -42,7 +58,7 @@ options
   --voice <name>     narrator: andrew (default), brian, ryan, william, or an Edge voice ShortName
   --no-voice         render silent (the score alone)`;
 
-const VALUED = new Set(['format', 'style', 'bpm', 'name', 'workers', 'cap-scale', 'voice']);
+const VALUED = new Set(['format', 'style', 'bpm', 'name', 'workers', 'cap-scale', 'voice', 'stills', 'kind', 'repair', 'plan-file']);
 
 // a script may declare its own shape: "format: wide" / "format: 16:9" / "format: vertical"
 function normalizeFormat(f) {
@@ -63,8 +79,13 @@ function parseArgs(argv) {
     else if (a === '-H' || a === '--horizontal') flags.add('horizontal');
     else if (a.startsWith('--')) {
       const [key, inline] = a.slice(2).split('=');
-      if (VALUED.has(key)) options.set(key, inline ?? argv[++i]);
-      else flags.add(key);
+      if (VALUED.has(key)) {
+        // `--repair` alone means "check the delivered film and fix only that film"; its value is a
+        // scene list (2, or 1,3) and nothing else, so it must not swallow the script path
+        const next = argv[i + 1];
+        if (key === 'repair' && inline === undefined && !(next && /^\d+(,\d+)*$/.test(next))) options.set(key, '');
+        else options.set(key, inline ?? argv[++i]);
+      } else flags.add(key);
     } else positionals.push(a);
   }
   return { flags, options, positionals };
@@ -75,6 +96,9 @@ const has = (name) => flags.has(name);
 const opt = (name, dflt) => (options.get(name) ?? dflt);
 
 setupPath();
+
+// a closed pipe (`SAR assets | head`) is a normal end of output, not a crash
+process.stdout.on('error', (e) => { if (e.code === 'EPIPE') process.exit(0); });
 
 const asJson = has('json');
 const verbose = has('verbose');
@@ -94,15 +118,208 @@ function finish(payload, human) {
 async function doPublish(pieceDir, { format, title, duration, checks, video }) {
   const file = video || ['share.mp4', 'final.mp4'].map((f) => path.join(pieceDir, 'renders', f)).find((f) => fs.existsSync(f));
   if (!file || !fs.existsSync(file)) throw new Error(`no render in ${pieceDir}/renders — run SAR on the script first`);
-  const poster = path.join(pieceDir, 'renders', `poster-${FORMATS[format].join('x')}.jpg`);
-  const fallback = path.join(pieceDir, 'renders', 'poster.jpg');
-  return publish({ video: file, poster: fs.existsSync(poster) ? poster : fs.existsSync(fallback) ? fallback : null, title, format, duration, checks });
+  const out = await deliver({ video: file, title });
+  return { download: out.download, bytes: out.bytes, gallery: null };
+}
+
+// A repair rewrites the delivered film, so the review must run again over the spliced file: the review
+// reads renders/final.mp4, and its result is the `review` check that completes the QC record. Only the
+// review is repeated — the untouched scenes keep their frames and their audio.
+async function reviewSpliced(dir, format, video, warnings) {
+  const size = FORMATS[format].join('x');
+  fs.copyFileSync(video, path.join(dir, 'renders', 'final.mp4'));
+  try {
+    const rv = await reviewAsync(dir, format).done;
+    fs.copyFileSync(rv.file, path.join(dir, 'renders', `review-${size}.txt`));
+    return rv;
+  } catch (e) {
+    warnings.push(`${format}: review after repair failed (${e.message})`);
+    return null;
+  }
+}
+
+// the narrated timeline saved by an earlier run: repair mode reads it instead of asking the narrator again
+function readVoice(dir) {
+  try {
+    const v = JSON.parse(fs.readFileSync(path.join(dir, 'voice.json'), 'utf8'));
+    return v.lines ? { lines: v.lines, duration: v.duration } : null;
+  } catch {
+    return null;
+  }
+}
+
+// `--repair` with no scene numbers: check the film that ships, then fix only that film. The cached
+// record, the takes, the plan and the composed piece are reused, so nothing is re-authored and the
+// other orientation keeps its cached film. A film that passes costs one playback and nothing more.
+async function repairFilm({ dir, format, entry, story, title, bpm, style, direction, assets, voice, workers, capScale, warnings, log }) {
+  const tRepair = Date.now();
+  const size = FORMATS[format].join('x');
+  const video = path.join(dir, entry.video);
+  const before = probe(video);
+  log(`${format}: checking the delivered film (${before.duration.toFixed(2)}s) — cached work reused`);
+  const qc0 = runQC({ dir, format, video, duration: before.duration, story, direction, assets, voice, review: null });
+  const pb0 = qc0.checks.find((c) => c.id === 'playback');
+  if (qc0.ok) {
+    log(`${format}: film passes, nothing re-rendered — ${pb0.detail}`);
+    return { entry, qc: qc0, fixed: false };
+  }
+  log(`${format}: QC FAIL — ${qc0.failures.slice(0, 3).join(' | ')}`);
+
+  // the piece directory holds one composed format at a time, and review/export read it: rebuild this
+  // one from the same story, plan and takes (no narration, no new direction, no frames yet)
+  compose({ story, title, format, bpm, style, dir, capScale, voice, plan: direction, assets });
+  build(dir);
+  const tc = textcheck(dir, format);
+  log(`${format}: ${tc.line}`);
+
+  let fix = null;
+  // a black stretch is a broken plate in a scene: re-render only the scenes that cover it
+  if (qc0.blackSpans?.length) {
+    const targets = scenesForTimes(dir, qc0.blackSpans).slice(0, 2);
+    if (targets.length) {
+      log(`${format}: re-rendering scene ${targets.map((w) => `${w.id} (${w.set})`).join(', ')} and splicing it in`);
+      const rep = repairScenes({ dir, format, scenes: targets, workers, log });
+      fs.copyFileSync(rep.video, video);
+      entry.qcRepair = rep.scenes.join(', ');
+      fix = `scenes re-rendered: ${rep.scenes.join(', ')}`;
+    }
+  }
+  // a film that stops playing has one bad stretch; everything before it is still good. Redraw from the
+  // scene that covers the break to the end and splice the intact head back in, so only that part is drawn.
+  if (!fix && qc0.playback) {
+    const p = qc0.playback;
+    const broke = !p.ended || p.mediaError || p.finalTime < (p.duration || before.duration) - 0.25;
+    if (broke) {
+      const at = Math.max(0, Math.min(p.finalTime || 0, before.duration));
+      const all = sceneWindows(dir);
+      const tail = all.filter((w) => w.t1 > at + 0.05);
+      if (tail.length && tail.length < all.length) {
+        const from = tail[0].t0;
+        const sets = [...new Set(tail.map((w) => w.set))].join('+');
+        const win = { id: tail[0].id, set: sets, t0: from, t1: before.duration };
+        const saved = before.duration ? from / before.duration : 0;
+        log(`${format}: playback broke at ${at.toFixed(2)}s of ${before.duration.toFixed(2)}s — redrawing scene ${win.id} (${sets}) from ${from.toFixed(2)}s, ${(before.duration - from).toFixed(2)}s of frames, ${(saved * 100).toFixed(0)}% of the film kept`);
+        try {
+          const rep = repairScenes({ dir, format, scenes: [win], workers, log });
+          fs.copyFileSync(rep.video, video);
+          entry.qcRepair = `tail from ${from.toFixed(2)}s (scenes ${tail.map((w) => w.id).join(',')})`;
+          fix = `redrew the tail from ${from.toFixed(2)}s (${(before.duration - from).toFixed(2)}s of ${before.duration.toFixed(2)}s)`;
+        } catch (e) {
+          log(`${format}: tail redraw failed (${e.message}) — drawing the whole film instead`);
+        }
+      } else if (tail.length) {
+        log(`${format}: the break is inside the first scene — nothing to keep, drawing the whole film`);
+      }
+    }
+  }
+  // anything encode-level (a film the browser cannot play to the end, a wrong size or duration) is a
+  // bad file, not bad art: render this one film from its own piece and encode it again
+  if (!fix && (qc0.fixable || !qc0.ok)) {
+    log(`${format}: re-rendering and re-exporting this film only`);
+    const exp = exportVideo(dir, { format, workers, noCaptions: Boolean(voice), shareOnly: !has('master') });
+    fs.copyFileSync(exp.video, video);
+    fix = 're-rendered this film only';
+  }
+  if (!fix) throw new Error(`QC FAIL — ${qc0.failures.slice(0, 2).join(' | ')}`);
+
+  const info = probe(video);
+  let poster = null;
+  try {
+    const board = JSON.parse(fs.readFileSync(path.join(dir, 'storyboard.json'), 'utf8'));
+    const pay = (board.shots || []).find((s) => s.shot === 'payoff');
+    // after the caption has finished writing: a poster with half a line on it is not a poster
+    poster = makePoster(dir, video, Math.min(info.duration - 0.15, (pay ? pay.t0 : info.duration * 0.8) + 1.4), `poster-${size}.jpg`);
+  } catch { /* the poster is a nicety; the film is the deliverable */ }
+  const rv = await reviewSpliced(dir, format, video, warnings);
+  const qc = runQC({ dir, format, video, duration: info.duration, story, direction, assets, voice, review: rv });
+  writeQC(dir, format, qc);
+  Object.assign(entry, {
+    duration: +info.duration.toFixed(3), bytes: info.bytes, sha256: sha256File(video),
+    poster: poster ? path.relative(dir, poster).replace(/\\/g, '/') : entry.poster,
+    review: rv ? (rv.ok ? 'PASS' : 'FAIL') : 'skipped',
+    reviewFile: rv ? `renders/review-${size}.txt` : entry.reviewFile,
+    qc: qc.ok ? 'PASS' : 'FAIL', qcFile: `renders/qc-${size}.json`, qcWarnings: qc.warnings, qcFix: fix,
+    repairTookMs: Date.now() - tRepair,
+  });
+  const pb = qc.checks.find((c) => c.id === 'playback');
+  log(`${format}: ${fix} — qc ${qc.ok ? 'PASS' : 'FAIL'} (${qc.checks.filter((c) => c.status === 'pass').length}/${qc.checks.length})${pb ? `, ${pb.detail}` : ''}`);
+  if (!qc.ok) warnings.push(`${format}: QC FAIL after repair — ${qc.failures.slice(0, 2).join(' | ')}`);
+  if (rv && !rv.ok) warnings.push(`${format}: review FAIL — ${rv.summary.filter((l) => /FAIL/.test(l)).join(' | ')}`);
+  return { entry, qc, fixed: true };
 }
 
 async function main() {
   const t0 = Date.now();
+  // measured once per run, printed and saved with the result; a speed change must show here
+  const stage = { analysisMs: 0, narrationMs: 0 };
 
-  if (positionals[0] === 'publish') {
+  // a fast, read-only health check for the analysis and the director on every sample script.
+  // No render and no library write: it catches a broken set, shot, camera or arc before a run
+  // spends minutes drawing frames.
+  if (positionals[0] === 'selftest') {
+    setDry(true);
+    ensureStudioDefaults();
+    const sampleDir = path.join(ROOT, 'samples');
+    const files = fs.existsSync(sampleDir) ? fs.readdirSync(sampleDir).filter((f) => f.endsWith('.txt')).sort() : [];
+    const rows = [], problems = [];
+    for (const f of files) {
+      const bad = [];
+      try {
+        const parsed = parseScript(fs.readFileSync(path.join(sampleDir, f), 'utf8'));
+        const title = parsed.meta.title || parsed.title;
+        const story = analyze({ beats: parsed.beats, title, piece: 'selftest' });
+        const formats = ['16:9', '9:16'];
+        const plans = formats.map((format) => direct({ story, title, format }));
+        for (const [k, plan] of plans.entries()) {
+          const tag = formats[k];
+          if (plan.length !== story.lines.length) bad.push(`${tag}: ${plan.length} shots for ${story.lines.length} lines`);
+          if (plan.some((d) => !SHOTS.includes(d.shot))) bad.push(`${tag}: an unknown shot type`);
+          if (plan.some((d) => !SETS.includes(d.set))) bad.push(`${tag}: an unknown set`);
+          if (plan.some((d) => !d.zoom || d.zoom[0] < 1.04 || d.zoom[1] < 1.04)) bad.push(`${tag}: a camera that cannot cover the frame`);
+          if (!story.arc || story.arc.curve.length !== plan.length) bad.push(`${tag}: no emotional arc`);
+          if (story.lines.some((L) => !String(L.text || '').trim())) bad.push(`${tag}: a line without a caption`);
+        }
+        const variety = new Set(plans[0].map((d) => d.shot)).size;
+        if (plans[0].length >= 4 && variety < 2) bad.push('one shot type for the whole film');
+        rows.push({
+          file: f, lines: plans[0].length, cast: story.cast.length, variety,
+          sets: [...new Set(plans[0].map((d) => d.set))].join('+'),
+          arc: story.arc?.mood || '-', ok: bad.length === 0, problems: bad,
+        });
+      } catch (e) {
+        rows.push({ file: f, ok: false, problems: [e.message] });
+        bad.push(e.message);
+      }
+      problems.push(...bad.map((b) => `${f}: ${b}`));
+    }
+    return finish({ ok: problems.length === 0, samples: rows.length, problems }, (p) => {
+      for (const r of rows) log(`${r.ok ? 'PASS' : 'FAIL'}  ${r.file.padEnd(30)} ${String(r.lines ?? '?').padStart(2)} lines  ${String(r.cast ?? '?').padStart(1)} cast  ${String(r.variety ?? '?')} shots  arc ${r.arc}  ${r.sets || ''}`);
+      log(problems.length ? `${problems.length} problem(s)` : `all ${p.samples} sample scripts plan cleanly in both orientations`);
+    });
+  }
+
+  if (positionals[0] === 'assets') {
+    ensureStudioDefaults();
+    // one design per name: fold the duplicates an older rule left behind
+    if (has('merge')) {
+      const { merged, removed } = mergeCharacters();
+      return finish({ ok: true, merged, removed }, () => {
+        if (!merged.length) log('no duplicate characters: one design per name already');
+        else for (const m of merged) log(`merged ${m}`);
+        if (removed.length) log(`removed ${removed.length} duplicate file(s): ${removed.join(', ')}`);
+      });
+    }
+    const q = positionals.slice(1).join(' ');
+    const kind = opt('kind', null);
+    const items = q ? searchAssets(q, kind) : listAssets(kind);
+    return finish({ ok: true, count: items.length, assets: items.map((a) => ({ kind: a.kind, id: a.id, name: a.name, path: a.path, tags: a.tags })) }, (p) => {
+      if (!p.count) log('no assets yet — run SAR once and the cast, places and props are saved here');
+      else log(`${p.count} asset${p.count === 1 ? '' : 's'}:`);
+      for (const a of p.assets) log(`  ${a.kind.padEnd(12)} ${a.id.padEnd(28)} ${a.name}`);
+    });
+  }
+
+  if (positionals[0] === 'share' || positionals[0] === 'publish') {
     const pieceDir = path.resolve(positionals[1] || '');
     const meta = JSON.parse(fs.readFileSync(path.join(pieceDir, 'piece.json'), 'utf8'));
     const format = meta.formats?.[0] || (meta.format.width > meta.format.height ? '16:9' : '9:16');
@@ -112,12 +329,13 @@ async function main() {
       format, title: meta.title, duration: entry?.duration ?? meta.format.duration,
       checks: entry?.checks || 'manual', video: entry && path.join(pieceDir, entry.video),
     });
-    return finish({ ok: true, piece: path.relative(ROOT, pieceDir), download: res.download, gallery: res.gallery },
-      (p) => { log(`download: ${p.download}`); log(`gallery:  ${p.gallery}`); });
+    return finish({ ok: true, piece: path.relative(ROOT, pieceDir), download: res.download },
+      (p) => { log(`download: ${p.download}`); });
   }
 
   const scriptPath = positionals[0];
   if (!scriptPath) { console.error(USAGE); process.exit(2); }
+  const tAnalysis = Date.now();
   const raw = fs.readFileSync(path.resolve(scriptPath), 'utf8');
   const parsed = parseScript(raw);
 
@@ -127,6 +345,11 @@ async function main() {
   const workers = Number(opt('workers', 4));
   const title = parsed.meta.title || parsed.title;
   const slug = opt('name', parsed.meta.name || slugify(title));
+  // check/plan are read-only previews: resolve and report new assets, never save them
+  setDry(has('check') || has('plan'));
+  ensureStudioDefaults();
+  const story = analyze({ beats: parsed.beats, title, piece: slug });
+  const charBundle = bundle({ story, piece: slug });
   const dir = path.join(ROOT, 'pieces', slug);
   const voiceName = opt('voice', parsed.meta.voice || 'andrew');
   const voiceOn = !has('no-voice');
@@ -134,31 +357,79 @@ async function main() {
 
   const requested = [...(has('vertical') ? ['9:16'] : []), ...(has('horizontal') ? ['16:9'] : []), ...(options.has('format') ? [opt('format')] : [])];
   const declared = normalizeFormat(parsed.meta.format);
-  const formats = [...new Set(requested.length ? requested : [declared || '9:16'])];
+  const formats = [...new Set(requested.length ? requested : [declared || '16:9'])];
   for (const f of formats) if (!FORMATS[f]) throw new Error(`unknown format "${f}" (9:16 or 16:9)`);
 
-  // --check: the shot plan and the things worth knowing before spending a render on it
-  if (has('check')) {
-    const plan = parsed.beats.map((b) => {
+  // the director reads the words before anything is rendered; an agent can review or override it
+  const overrides = options.has('plan-file') ? JSON.parse(fs.readFileSync(path.resolve(opt('plan-file')), 'utf8')) : null;
+  // one direction per format: the camera is composed for its own frame, so 9:16 and 16:9 do not
+  // share a crop. The first format also drives the printed plan and the cache record.
+  const directions = Object.fromEntries(formats.map((f) => [f, applyPlan(direct({ story, title, format: f }), overrides)]));
+  const direction = directions[formats[0]];
+  // every prop the director named becomes a library entry (created once, reused afterwards)
+  const propNames = [...new Set(Object.values(directions).flatMap((plan) => plan.flatMap((d) => d.props || [])))];
+  const propBundle = ensurePropNames(propNames, slug);
+  const studio = studioBundle();
+  const assets = {
+    envs: charBundle.envs, props: propBundle.props, rigs: studio.rigs, anims: studio.anims,
+    created: [...charBundle.created, ...propBundle.created],
+  };
+  stage.analysisMs = Date.now() - tAnalysis;
+  // the picture depends on the resolved designs, not on which of them this run happened to create:
+  // hashing the cast files means a run that creates a character and a later run that reuses it key
+  // the same, while an edited design keys a different film (no hand bump, no stale picture)
+  // a dry run (--check/--plan) has not saved a new design yet, so hash the design in memory instead
+  const castKey = (c) => {
+    const file = c.asset ? path.join(ROOT, c.asset) : null;
+    return file && fs.existsSync(file) ? sha256File(file) : JSON.stringify({ id: c.id, palette: c.palette, look: c.look, voice: c.voice });
+  };
+  const assetKey = fingerprint([
+    ...story.cast.map(castKey),
+    JSON.stringify(assets.envs), JSON.stringify(assets.props),
+  ]);
+  // composition is part of the picture, not only the shot name: a change to focus, zoom, action
+  // or mood must key a new render instead of reusing a film cut from the old camera
+  const planKey = JSON.stringify([Object.fromEntries(Object.entries(directions).map(([f, plan]) =>
+    [f, plan.map((d) => [d.shot, d.set, d.light, d.props, d.action, d.mood, d.focus, d.zoom])])), assetKey]);
+
+  // --check / --plan: the shot list and the things worth knowing before spending a render on it
+  if (has('check') || has('plan')) {
+    const rows = parsed.beats.map((b, i) => {
       const w = b.text.trim().split(/\s+/).length;
-      return { t: +b.dur.toFixed(2), kind: b.kind, words: w, wps: +(w / b.dur).toFixed(2), text: b.text };
+      return { t: +b.dur.toFixed(2), kind: b.kind, words: w, wps: +(w / b.dur).toFixed(2), shot: direction[i].shot, set: direction[i].set, props: direction[i].props, text: b.text };
     });
-    const words = plan.reduce((n, b) => n + b.words, 0);
+    const words = rows.reduce((n, b) => n + b.words, 0);
     const warnings = [];
-    const dense = plan.slice(0, -1).filter((b) => b.wps > 3.2);
+    const dense = rows.slice(0, -1).filter((b) => b.wps > 3.2);
+    if (assets.created.length) warnings.push(`new library assets: ${assets.created.join(', ')}`);
     if (dense.length) warnings.push(`${dense.length} line(s) faster than 3.2 words/s: ${dense.slice(0, 2).map((b) => `"${b.text}"`).join(', ')}`);
     if (parsed.beats.length === 24) warnings.push('24-line cap reached: later lines were dropped');
     if (parsed.beats.length === 1) warnings.push('one line only: there is no journey before the payoff');
     if (slug.length >= 42) warnings.push(`name is clipped to ${slug.length} chars: pass --name`);
-    return finish({ ok: true, title, piece: `pieces/${slug}`, lines: parsed.beats.length, format: formats[0], duration: +parsed.total.toFixed(2), words, plan, warnings }, (p) => {
+    const repeated = direction.filter((d, i) => i > 0 && d.shot === direction[i - 1].shot && d.shot !== 'payoff');
+    if (direction.length > 3 && repeated.length > Math.floor(direction.length * 0.6)) warnings.push('most shots are the same type: vary the lines or override with --plan-file');
+    const reasons = story.lines.map((L) => (L.dialogue ? 'dialogue' : L.action !== 'idle' && L.action !== 'look' ? 'action' : ''));
+    const ready = reasons.filter(Boolean).length;
+    if (story.lines.length >= 4 && ready < 2) warnings.push(`${ready}/${story.lines.length} lines say who speaks or what a character does: more "Name: \"line\"" and verbs (walks, reaches, turns) give the puppets more to perform`);
+    const castOut = story.cast.map((c) => ({ id: c.id, name: c.name, kind: c.kind, voice: c.voice }));
+    if (has('plan')) return finish({ ok: true, title, piece: `pieces/${slug}`, lines: rows.length, cast: castOut, scenes: story.scenes, arc: story.arc, plan: direction, warnings }, (p) => {
+      log(`${p.lines} lines — the director's plan (change any shot with --plan-file):`);
+      if (p.cast.length) log(`cast: ${p.cast.map((c) => `${c.name} (${c.kind}, ${c.voice.name.replace(/^en-[A-Z]{2}-/, '')})`).join(', ')}`);
+      log(`arc: ${p.arc.mood}${p.arc.low >= 0 ? `, low at line ${p.arc.low + 1}${p.arc.turn >= 0 ? `, turn at line ${p.arc.turn + 1}` : ''}` : ''} — light ${p.arc.curve.map((v) => Math.round(v * 100)).join(', ')}`);
+      log(`scenes: ${p.scenes.map((s) => `${s.name} (lines ${s.from + 1}-${s.to + 1})`).join(' · ')}`);
+      for (const s of p.plan) log(`  ${String(s.i + 1).padStart(2)}.  ${planLine(s)}`);
+      for (const w of p.warnings) log(`warning: ${w}`);
+    });
+    return finish({ ok: true, title, piece: `pieces/${slug}`, lines: rows.length, format: formats[0], duration: +parsed.total.toFixed(2), words, cast: castOut, scenes: story.scenes, plan: rows, warnings }, (p) => {
       log(`${p.lines} lines -> ${p.format}  ${p.duration}s  ${p.words} words  (word-count timing; the narrator would be the clock)`);
-      for (const b of p.plan) log(`  ${b.t.toFixed(1)}s  ${b.wps.toFixed(1)} w/s  ${b.text}`);
+      if (p.cast.length) log(`cast: ${p.cast.map((c) => `${c.name} (${c.kind})`).join(', ')}`);
+      for (const b of p.plan) log(`  ${b.t.toFixed(1)}s  ${b.wps.toFixed(1)} w/s  ${b.shot.padEnd(6)} ${b.set.padEnd(6)} ${b.text}`);
       for (const w of p.warnings) log(`warning: ${w}`);
     });
   }
 
   // everything that decides the picture, so an unchanged request reuses the render on disk
-  const keyFor = (f, vw) => fingerprint([raw, f, bpm, style, vw, opt('cap-scale', 'auto'), title, has('master') ? 'master' : 'share']);
+  const keyFor = (f, vw) => fingerprint([raw, f, bpm, style, vw, opt('cap-scale', 'auto'), title, has('master') ? 'master' : 'share', planKey]);
   const keys = Object.fromEntries(formats.map((f) => [f, keyFor(f, voiceWord)]));
   const run = readRun(dir);
   const usable = Object.fromEntries(formats.map((f) => [f, has('fresh') ? null : cachedRender(dir, run.formats?.[f], keys[f])]));
@@ -171,10 +442,12 @@ async function main() {
   let voice = null;
   let narrationFailed = false;
   if (voiceOn && !allCached) {
+    const tNarrate = Date.now();
     try {
       fs.mkdirSync(dir, { recursive: true });
-      const n = await narrate({ dir, beats: parsed.beats, voice: voiceName, force: has('fresh') });
-      log(n.cached ? `narrator: ${n.voice}, takes reused` : `narrator: ${n.voice}, ${n.synthesized} new take${n.synthesized === 1 ? '' : 's'}`);
+      const n = await narrate({ dir, beats: story.lines, cast: story.cast, voice: voiceName, force: has('fresh') });
+      const kept = n.keptBase ? `, ${n.keptBase} line${n.keptBase === 1 ? '' : 's'} kept at base pace (too dense to quicken)` : '';
+      log(n.cached ? `narrator: ${n.voice}, takes reused${kept}` : `narrator: ${n.voice}, ${n.synthesized} new take${n.synthesized === 1 ? '' : 's'}${kept}`);
       const v = makeVoice(dir);
       voice = { lines: v.lines, duration: v.duration };
       log(`voice: ${v.lines.length} lines, ${v.duration.toFixed(2)}s`);
@@ -182,6 +455,7 @@ async function main() {
       narrationFailed = true;
       log(`narrator skipped: ${e.message} — rendering silent`);
     }
+    stage.narrationMs = Date.now() - tNarrate;
   }
   // a silent render must not satisfy a later request for narration, so the key records what happened
   if (narrationFailed) {
@@ -191,15 +465,117 @@ async function main() {
     }
   }
 
+  // caption sidecars for a player or a phone with the sound off: the same words and word times
+  // the film uses, so a re-take moves both together
+  if (voice?.lines?.length) {
+    try {
+      const c = writeCaptions(dir);
+      log(`captions: ${path.relative(ROOT, c.srt)} and .vtt (${c.lines} lines)`);
+    } catch (e) {
+      log(`captions skipped: ${e.message}`);
+    }
+  }
+
+  // a look check before spending minutes on frames: compose, build and draw a few seconds
+  if (options.has('stills')) {
+    const times = String(opt('stills', '1')).split(',').map(Number).filter((n) => Number.isFinite(n) && n >= 0);
+    const shots = [];
+    for (const format of formats) {
+      compose({ story, title, format, bpm, style, dir, voice, plan: directions[format], assets });
+      build(dir);
+      const tc = textcheck(dir, format);
+      const out = path.join(dir, 'renders', `stills-${FORMATS[format].join('x')}.png`);
+      makeStills(dir, times.length ? times : [1], out, format, 0.5);
+      shots.push({ format, file: path.relative(ROOT, out), text: tc.line });
+    }
+    return finish({ ok: true, piece: path.relative(ROOT, dir), title, stills: shots }, (p) => {
+      for (const s of p.stills) log(`${s.format}: ${s.file}  ${s.text}`);
+    });
+  }
+
   const results = [];
   const warnings = [];
+  // scene numbers are 1-based; an empty value (`--repair` alone) must not parse as scene 0
+  const repairNums = String(opt('repair', '')).split(',').map((s) => s.trim()).filter(Boolean).map(Number).filter((n) => Number.isFinite(n) && n > 0);
+  const repairVerify = options.has('repair') && repairNums.length === 0;
   try {
     for (const format of formats) {
       const key = keys[format];
       const hit = usable[format];
+      // --repair without scene numbers: the cached record decides whether this film is ours, then QC
+      // decides whether it still plays. A damaged film is fixed on its own; a good one is not redrawn.
+      const prev = run.formats?.[format];
+      const prevFile = prev?.video ? path.join(dir, prev.video) : null;
+      const prevKey = !has('fresh') && prev && prev.key === key && prevFile && fs.existsSync(prevFile);
+      if (repairVerify && prevKey) {
+        try {
+          const r = await repairFilm({
+            dir, format, entry: prev, story, title, bpm, style, direction: directions[format] || direction, assets,
+            voice: voice || readVoice(dir), workers, capScale: prev.capScale || 1, warnings, log,
+          });
+          const entry = { ...r.entry, format, cached: !r.fixed };
+          run.formats = { ...(run.formats || {}), [format]: r.entry };
+          writeRun(dir, run);
+          if (r.fixed && !has('no-publish')) {
+            try {
+              const published = await doPublish(dir, { format, title, duration: r.entry.duration, checks: r.entry.checks, video: path.join(dir, r.entry.video) });
+              Object.assign(entry, { download: published.download, gallery: published.gallery });
+              log(`download: ${published.download}`);
+            } catch (e) {
+              entry.publishError = e.message;
+              warnings.push(`${format}: upload skipped (${e.message})`);
+            }
+          }
+          results.push(entry);
+          continue;
+        } catch (e) {
+          warnings.push(`${format}: repair failed (${e.message})`);
+          log(`${format}: repair failed (${e.message}) — rendering this film again`);
+        }
+      }
       if (hit) {
         log(`${format}: cached render, ${mb(hit.bytes)}, ${hit.checks}`);
         const entry = { ...hit, format, cached: true };
+        // a repair re-renders only the named scenes; the rest of the delivered file is reused
+        if (options.has('repair') && !repairVerify) {
+          const wanted = repairNums;
+          const meta = JSON.parse(fs.readFileSync(path.join(dir, 'piece.json'), 'utf8'));
+          if ((meta.formats || [])[0] !== format) {
+            warnings.push(`${format}: --repair needs the piece composed for this format; re-run with --fresh`);
+          } else {
+            try {
+              const all = sceneWindows(dir);
+              const targets = all.filter((w) => wanted.includes(w.id));
+              if (!targets.length) throw new Error(`no scene ${wanted.join(', ') || '(none)'} — scenes are ${all.map((w) => w.id).join(', ')}`);
+              log(`${format}: re-rendering scene ${targets.map((w) => `${w.id} (${w.set})`).join(', ')}`);
+              const rep = repairScenes({ dir, format, scenes: targets, workers, log });
+              const video = path.join(dir, entry.video);
+              fs.copyFileSync(rep.video, video);
+              const info2 = probe(video);
+              Object.assign(entry, { duration: +info2.duration.toFixed(3), bytes: info2.bytes, sha256: sha256File(video), qcFix: `scenes re-rendered: ${targets.map((w) => w.id).join(', ')}` });
+              // the poster is a frame of the film: draw it again, from the film that now ships
+              const board = JSON.parse(fs.readFileSync(path.join(dir, 'storyboard.json'), 'utf8'));
+              const pay = (board.shots || []).find((s) => s.shot === 'payoff');
+              const posterAt = Math.min(info2.duration - 0.15, (pay ? pay.t0 : info2.duration * 0.8) + 1.4);
+              const poster2 = makePoster(dir, video, posterAt, `poster-${FORMATS[format].join('x')}.jpg`);
+              if (poster2) entry.poster = path.relative(dir, poster2).replace(/\\/g, '/');
+              const rv2 = await reviewSpliced(dir, format, video, warnings);
+              const qc2 = runQC({ dir, format, video, duration: info2.duration, story, direction, assets, voice, review: rv2 });
+              qc2.repaired = rep.log;
+              writeQC(dir, format, qc2);
+              if (rv2) { entry.review = rv2.ok ? 'PASS' : 'FAIL'; entry.reviewFile = `renders/review-${FORMATS[format].join('x')}.txt`; }
+              entry.qc = qc2.ok ? 'PASS' : 'FAIL';
+              entry.qcWarnings = qc2.warnings;
+              entry.qcFile = path.relative(dir, path.join(dir, 'renders', `qc-${FORMATS[format].join('x')}.json`)).replace(/\\/g, '/');
+              log(`${format}: repaired ${targets.length} scene(s), qc ${qc2.ok ? 'PASS' : 'FAIL'}`);
+              if (rv2 && !rv2.ok) warnings.push(`${format}: review FAIL — ${rv2.summary.filter((l) => /FAIL/.test(l)).join(' | ')}`);
+              run.formats = { ...(run.formats || {}), [format]: entry };
+              writeRun(dir, run);
+            } catch (e) {
+              warnings.push(`${format}: scene re-render failed (${e.message})`);
+            }
+          }
+        }
         if (!has('no-publish')) {
           try {
             const published = await doPublish(dir, { format, title, duration: hit.duration, checks: hit.checks, video: path.join(dir, hit.video) });
@@ -215,10 +591,11 @@ async function main() {
       }
 
       const tFormat = Date.now();
+      const ft = { framesMs: 0, audioMs: 0, encodeMs: 0, qcMs: 0 };
       let capScale = Number(opt('cap-scale', 1));
-      let composed, checks = 'text: n/a';
+      let composed, checks = 'text: n/a', qcRepair = null;
       for (let attempt = 0; attempt < 3; attempt++) {
-        composed = compose({ beats: parsed.beats, title, format, bpm, style, dir, capScale, voice });
+        composed = compose({ story, title, format, bpm, style, dir, capScale, voice, plan: directions[format], assets });
         build(dir);
         const tc = textcheck(dir, format);
         checks = tc.line;
@@ -228,19 +605,26 @@ async function main() {
         capScale *= 0.86;
         log(`${format}: caption overflow -> captions ${(capScale * 100).toFixed(0)}%`);
       }
+      const board = makeBoard(dir, format);
+      if (board) log(`${format}: storyboard -> ${path.relative(ROOT, board)}`);
       log(`${format}: ${composed.duration.toFixed(2)}s, payoff ${composed.payT.toFixed(2)}s — rendering (${workers} workers)`);
 
       // one CRF 24 encode straight from the frames: the delivered file is the same quality as before
       // (measured SSIM at least equal to the old master-then-share pair) and ~14s faster to make
+      const tExport = Date.now();
       const exp = exportVideo(dir, { format, workers, noCaptions: Boolean(voice), shareOnly: !has('master') });
+      const grab = (re) => { const m = re.exec(exp.out || ''); return m ? Math.round(Number(m[1]) * 1000) : 0; };
+      ft.framesMs = grab(/frames \d+\.\.\d+ written in ([\d.]+)s/);
+      ft.audioMs = grab(/audio\.wav written .*? in ([\d.]+)s/);
+      ft.encodeMs = grab(/encode .* in ([\d.]+)s/);
       // both formats of one piece export to renders/share.mp4, so keep a format-named copy:
       // the tools reuse the piece directory, and a cache entry must never point at another format
       const size = FORMATS[format].join('x');
       const video = path.join(dir, 'renders', `share-${size}.mp4`);
       fs.copyFileSync(exp.video, video);
-      const info = probe(video);
-      const posterAt = Math.min(info.duration - 0.15, composed.payT + 0.45);
-      const poster = makePoster(dir, video, posterAt, `poster-${size}.jpg`);
+      let info = probe(video);
+      const posterAt = Math.min(info.duration - 0.15, composed.payT + 1.4);
+      let poster = makePoster(dir, video, posterAt, `poster-${size}.jpg`);
 
       // the review reads the render; it runs while the upload does
       const rvP = has('no-review') ? null : reviewAsync(dir, format).done;
@@ -259,6 +643,57 @@ async function main() {
         reviewFile = path.join(dir, 'renders', `review-${size}.txt`);
         fs.copyFileSync(rv.file, reviewFile);
       }
+
+      // measured QC: format, playback, black/frozen frames, loudness, continuity, assets, lip sync.
+      // A defect that a clean re-encode can fix is fixed here, once, instead of restarting the film.
+      const tQc = Date.now();
+      let qc = runQC({ dir, format, video, duration: composed.duration, story, direction, assets, voice, review: rv });
+      ft.qcMs += Date.now() - tQc;
+      let qcFix = null;
+      // a black stretch is a broken plate in one scene, not a bad encode: re-render only that scene
+      if (!qc.ok && qc.blackSpans?.length) {
+        const targets = scenesForTimes(dir, qc.blackSpans).slice(0, 2);
+        if (targets.length) {
+          log(`${format}: QC black frames at ${qc.blackSpans.slice(0, 3).map((t) => `${t.toFixed(2)}s`).join(', ')} — re-rendering scene ${targets.map((w) => `${w.id} (${w.set})`).join(', ')}`);
+          try {
+            const rep = repairScenes({ dir, format, scenes: targets, workers, log });
+            fs.copyFileSync(rep.video, video);
+            info = probe(video);
+            poster = makePoster(dir, video, Math.min(info.duration - 0.15, composed.payT + 1.4), `poster-${size}.jpg`);
+            rv = await reviewSpliced(dir, format, video, warnings);
+            if (rv) reviewFile = path.join(dir, 'renders', `review-${size}.txt`);
+            const tQcRepair = Date.now();
+            qc = runQC({ dir, format, video, duration: composed.duration, story, direction, assets, voice, review: rv });
+            ft.qcMs += Date.now() - tQcRepair;
+            qc.repaired = rep.log;
+            qcRepair = targets.map((w) => w.id).join(', ');
+            qcFix = `scenes re-rendered: ${qcRepair}`;
+          } catch (e) {
+            warnings.push(`${format}: scene re-render failed (${e.message})`);
+          }
+        }
+      }
+      // anything else encode-level: one clean re-export from the frames on disk
+      if (!qc.ok && qc.fixable && !qcRepair) {
+        log(`${format}: QC found ${qc.fixReason} — re-exporting once`);
+        try {
+          const again = exportVideo(dir, { format, workers, noCaptions: Boolean(voice), shareOnly: !has('master') });
+          fs.copyFileSync(again.video, video);
+          info = probe(video);
+          const tQcReexport = Date.now();
+          qc = runQC({ dir, format, video, duration: composed.duration, story, direction, assets, voice, review: rv });
+          ft.qcMs += Date.now() - tQcReexport;
+          qcFix = 're-exported';
+        } catch (e) {
+          warnings.push(`${format}: QC re-export failed (${e.message})`);
+        }
+      }
+      const qcFile = writeQC(dir, format, qc);
+      if (!qc.ok) warnings.push(`${format}: QC FAIL — ${qc.failures.slice(0, 3).join(' | ')}`);
+      if (verbose) for (const c of qc.checks) log(`  qc ${c.status.toUpperCase().padEnd(4)} ${c.area.padEnd(6)} ${c.id.padEnd(14)} ${c.detail}`);
+      log(`${format}: qc ${qc.ok ? 'PASS' : 'FAIL'} (${qc.checks.filter((c) => c.status === 'pass').length}/${qc.checks.length} checks)${qcFix ? `, ${qcFix}` : ''}`);
+      const secs = (ms) => `${(ms / 1000).toFixed(1)}s`;
+      log(`${format}: timings analysis ${secs(stage.analysisMs)}, narration ${secs(stage.narrationMs)}, frames ${secs(ft.framesMs)}, encode ${secs(ft.encodeMs)}, qc ${secs(ft.qcMs)}, total ${secs(Date.now() - tFormat)}`);
       const entry = {
         key,
         format,
@@ -268,9 +703,16 @@ async function main() {
         bytes: info.bytes,
         sha256: sha256File(video),
         checks,
+        storyboard: fs.existsSync(path.join(dir, 'storyboard.png')) ? 'storyboard.png' : null,
         review: rv ? (rv.ok ? 'PASS' : 'FAIL') : 'skipped',
         reviewFile: reviewFile ? path.relative(dir, reviewFile).replace(/\\/g, '/') : null,
+        qc: qc.ok ? 'PASS' : 'FAIL',
+        qcFile: path.relative(dir, qcFile).replace(/\\/g, '/'),
+        qcWarnings: qc.warnings,
+        qcFix,
+        qcRepair,
         capScale: +capScale.toFixed(3),
+        timings: { ...ft, analysisMs: stage.analysisMs, narrationMs: stage.narrationMs, totalMs: Date.now() - tFormat },
         tookMs: Date.now() - tFormat,
       };
       run.formats = { ...(run.formats || {}), [format]: entry };
@@ -288,12 +730,16 @@ async function main() {
   }
 
   const payload = {
-    ok: !warnings.some((w) => /review FAIL|text: FAIL/.test(w)),
+    ok: !warnings.some((w) => /review FAIL|text: FAIL|QC FAIL/.test(w)),
     piece: path.relative(ROOT, dir),
     title,
     lines: parsed.beats.length,
+    cast: story.cast.map((c) => ({ id: c.id, name: c.name, kind: c.kind })),
+    scenes: story.scenes,
+    plan: direction.map((d) => ({ shot: d.shot, set: d.set, light: d.light, action: d.action })),
     formats: results,
     warnings,
+    timings: { analysisMs: stage.analysisMs, narrationMs: stage.narrationMs },
     tookMs: Date.now() - t0,
   };
   writeRun(dir, { ...run, tookMs: payload.tookMs });
@@ -301,7 +747,7 @@ async function main() {
 
   finish(payload, (p) => {
     for (const r of p.formats) {
-      log(`${r.format}  ${r.duration.toFixed(2)}s  ${mb(r.bytes)}  ${r.checks}  review ${r.review}${r.cached ? '  (cached)' : ''}`);
+      log(`${r.format}  ${r.duration.toFixed(2)}s  ${mb(r.bytes)}  ${r.checks}  review ${r.review}${r.qc ? `  qc ${r.qc}` : ''}${r.cached ? '  (cached)' : ''}`);
       log(`  video  ${path.join(p.piece, r.video)}`);
       log(`  sha256 ${r.sha256}`);
       if (r.download) log(`  download ${r.download}`);

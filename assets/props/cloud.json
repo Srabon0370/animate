@@ -1,0 +1,13 @@
+{
+  "id": "cloud",
+  "name": "cloud",
+  "type": "cloud",
+  "piece": "lantern-rabbit",
+  "scale": 1,
+  "tags": [
+    "cloud",
+    "prop"
+  ],
+  "created": "2026-12-07",
+  "notes": "paper cutout: cloud"
+}

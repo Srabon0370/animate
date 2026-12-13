@@ -1,0 +1,28 @@
+{
+  "id": "desert-first-rain",
+  "name": "Desert (first-rain)",
+  "set": "desert",
+  "piece": "first-rain",
+  "palette": {
+    "skyTop": "#8fb0c8",
+    "skyMid": "#f2c48e",
+    "skyLow": "#ffe0b0",
+    "sun": "#fff6d6",
+    "dune1": "#e7c08a",
+    "dune2": "#d9a86f",
+    "dune3": "#c98f57",
+    "ground": "#b97d47",
+    "near": "#a96f3f",
+    "rock": "#9c6a4a"
+  },
+  "props": [
+    "cactus"
+  ],
+  "tags": [
+    "desert",
+    "environment",
+    "first-rain"
+  ],
+  "created": "2026-12-11",
+  "notes": "paper-cut desert plate; palette drives lib/scene/sets.js"
+}

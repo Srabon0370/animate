@@ -1,0 +1,13 @@
+{
+  "kind": "fox",
+  "head": 1,
+  "body": 1,
+  "legs": 1,
+  "tail": 1,
+  "ear": 1,
+  "created": "2026-12-05",
+  "tags": [
+    "fox",
+    "rig"
+  ]
+}

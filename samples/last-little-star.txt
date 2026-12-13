@@ -1,0 +1,8 @@
+title: The Last Little Star
+name: last-little-star
+
+The Last Little Star.
+A star falls into the forest.
+A rabbit touches the star.
+The star rises and shines.
+Even the smallest light matters.

@@ -1,0 +1,12 @@
+{
+  "id": "wave",
+  "loop": true,
+  "speed": 7,
+  "amp": 0.3,
+  "notes": "wrist swing",
+  "created": "2026-12-05",
+  "tags": [
+    "action",
+    "wave"
+  ]
+}

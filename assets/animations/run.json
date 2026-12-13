@@ -1,0 +1,12 @@
+{
+  "id": "run",
+  "loop": true,
+  "speed": 0.36,
+  "amp": 0.9,
+  "notes": "faster cycle, forward lean, bigger bob",
+  "created": "2026-12-05",
+  "tags": [
+    "action",
+    "run"
+  ]
+}

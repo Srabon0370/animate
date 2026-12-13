@@ -1,0 +1,13 @@
+{
+  "id": "grass",
+  "name": "grass",
+  "type": "grass",
+  "piece": "fox-and-star",
+  "scale": 1,
+  "tags": [
+    "grass",
+    "prop"
+  ],
+  "created": "2026-12-05",
+  "notes": "paper cutout: grass"
+}

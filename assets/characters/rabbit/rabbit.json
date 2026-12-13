@@ -1,0 +1,30 @@
+{
+  "id": "rabbit",
+  "name": "Rabbit",
+  "aliases": [
+    "the rabbit",
+    "rabbit"
+  ],
+  "kind": "rabbit",
+  "piece": "shared",
+  "palette": {
+    "fur": "#f7efe0",
+    "furDark": "#e8dcc9",
+    "ear": "#f4b6ae",
+    "nose": "#e58f8a"
+  },
+  "look": null,
+  "voice": {
+    "name": "en-US-AnaNeural",
+    "rate": "+2%",
+    "pitch": "+22Hz"
+  },
+  "scale": 0.82,
+  "hat": "none",
+  "tags": [
+    "rabbit",
+    "shared"
+  ],
+  "created": "2026-12-09",
+  "notes": "rabbit puppet; AnaNeural voice"
+}

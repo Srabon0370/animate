@@ -1,0 +1,28 @@
+{
+  "id": "star",
+  "name": "Star",
+  "aliases": [
+    "the star",
+    "star"
+  ],
+  "kind": "star",
+  "piece": "fox-and-star",
+  "palette": {
+    "gold": "#ffd15e",
+    "goldDark": "#e8a83c"
+  },
+  "look": null,
+  "voice": {
+    "name": "en-US-AndrewNeural",
+    "rate": "-2%",
+    "pitch": "+4Hz"
+  },
+  "scale": 0.9,
+  "hat": "none",
+  "tags": [
+    "star",
+    "fox-and-star"
+  ],
+  "created": "2026-12-05",
+  "notes": "star puppet; AndrewNeural voice"
+}

@@ -1,0 +1,12 @@
+{
+  "id": "rise",
+  "once": true,
+  "speed": 1,
+  "amp": 44,
+  "notes": "float up, arm opens",
+  "created": "2026-12-05",
+  "tags": [
+    "action",
+    "rise"
+  ]
+}

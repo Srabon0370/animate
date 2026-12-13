@@ -1,0 +1,12 @@
+{
+  "id": "talk",
+  "loop": true,
+  "speed": 1,
+  "amp": 1,
+  "notes": "gesture beats; mouth follows the voice word times",
+  "created": "2026-12-05",
+  "tags": [
+    "action",
+    "talk"
+  ]
+}

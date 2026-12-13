@@ -1,0 +1,25 @@
+{
+  "id": "sky-lantern-rabbit-num",
+  "name": "Sky (lantern-rabbit-num)",
+  "set": "sky",
+  "piece": "lantern-rabbit-num",
+  "palette": {
+    "skyTop": "#6f9cc0",
+    "skyMid": "#c2dde7",
+    "skyLow": "#ffc482",
+    "sun": "#fff0bd",
+    "hill": "#8fa98b",
+    "ground": "#7d9678",
+    "near": "#faf4e6"
+  },
+  "props": [
+    "cloud"
+  ],
+  "tags": [
+    "sky",
+    "environment",
+    "lantern-rabbit-num"
+  ],
+  "created": "2026-12-09",
+  "notes": "paper-cut sky plate; palette drives lib/scene/sets.js"
+}

@@ -1,0 +1,13 @@
+{
+  "id": "kite",
+  "name": "kite",
+  "type": "kite",
+  "piece": "kite-and-wind",
+  "scale": 1,
+  "tags": [
+    "kite",
+    "prop"
+  ],
+  "created": "2026-12-07",
+  "notes": "paper cutout: kite"
+}

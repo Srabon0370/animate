@@ -1,0 +1,21 @@
+{
+  "id": "paper-qc-playback-proof",
+  "name": "Paper (qc-playback-proof)",
+  "set": "paper",
+  "piece": "qc-playback-proof",
+  "palette": {
+    "bg": "#fbf6ea",
+    "bgMid": "#f4ecd9",
+    "ground": "#eadfc8",
+    "near": "#e3d6bd",
+    "accent": "#ffe1a8"
+  },
+  "props": [],
+  "tags": [
+    "paper",
+    "environment",
+    "qc-playback-proof"
+  ],
+  "created": "2026-12-09",
+  "notes": "paper-cut paper plate; palette drives lib/scene/sets.js"
+}

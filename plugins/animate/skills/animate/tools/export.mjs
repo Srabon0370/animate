@@ -179,9 +179,11 @@ if (!flag('no-mux') && !onlyAudio && full && flag('share-only')) {
     ...(fs.existsSync(wavPath) && !flag('no-audio') ? ['-i', wavPath, '-map', '0:v:0', '-map', '1:a:0', '-c:a', 'aac', '-b:a', '192k'] : ['-map', '0:v:0']),
     '-c:v', 'libx264', '-preset', 'slow', '-crf', '24', '-pix_fmt', 'yuv420p', '-r', String(meta.fps),
     '-frames:v', String(meta.frames), '-movflags', '+faststart', share];
+  const tEnc = Date.now();
   const r = spawnSync('ffmpeg', args, { stdio: 'inherit' });
   if (r.status !== 0) { console.error('ffmpeg failed'); process.exit(1); }
   fs.copyFileSync(share, final);
+  console.log(`encode ${path.basename(share)} in ${((Date.now() - tEnc) / 1000).toFixed(1)}s`);
   console.log('wrote', share, '(single encode; final.mp4 is the same file)');
 } else if (!flag('no-mux') && !onlyAudio && full) {
   const out = path.join(RENDERS, opt('out', `final${SUFFIX}.mp4`));
@@ -190,8 +192,10 @@ if (!flag('no-mux') && !onlyAudio && full && flag('share-only')) {
     ...(fs.existsSync(wavPath) && !flag('no-audio') ? ['-i', wavPath, '-map', '0:v:0', '-map', '1:a:0', '-c:a', 'aac', '-b:a', '192k'] : ['-map', '0:v:0']),
     '-c:v', 'libx264', '-preset', 'slow', '-crf', '14', '-pix_fmt', 'yuv420p', '-r', String(meta.fps),
     '-frames:v', String(meta.frames), '-movflags', '+faststart', out];
+  const tEnc = Date.now();
   const r = spawnSync('ffmpeg', args, { stdio: 'inherit' });
   if (r.status !== 0) { console.error('ffmpeg failed'); process.exit(1); }
+  console.log(`encode ${path.basename(out)} in ${((Date.now() - tEnc) / 1000).toFixed(1)}s`);
   console.log('wrote', out);
 
   if (meta.narration && meta.narration.length && !flag('no-captions')) {

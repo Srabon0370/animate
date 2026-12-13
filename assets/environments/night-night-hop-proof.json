@@ -1,0 +1,24 @@
+{
+  "id": "night-night-hop-proof",
+  "name": "Night (night-hop-proof)",
+  "set": "night",
+  "piece": "night-hop-proof",
+  "palette": {
+    "skyTop": "#060a1c",
+    "skyMid": "#1a2550",
+    "skyLow": "#d08a5e",
+    "moon": "#f8ecc9",
+    "hill1": "#141a3a",
+    "hill2": "#0b1029",
+    "ground": "#050810",
+    "near": "#080c1e"
+  },
+  "props": [],
+  "tags": [
+    "night",
+    "environment",
+    "night-hop-proof"
+  ],
+  "created": "2026-12-09",
+  "notes": "paper-cut night plate; palette drives lib/scene/sets.js"
+}

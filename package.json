@@ -3,15 +3,15 @@
   "version": "0.1.0",
   "private": true,
   "type": "module",
-  "description": "SAR — script animation render: a script in, a finished animated MP4 out, published to a mobile download page",
+  "description": "SAR — script animation render: a script in, a finished paper-cut film out (16:9 or 9:16), measured and delivered",
   "bin": {
     "SAR": "bin/sar.mjs",
     "sar": "bin/sar.mjs"
   },
   "scripts": {
     "sar": "node bin/sar.mjs",
-    "share": "node scripts/sar-share.mjs",
-    "gallery": "node scripts/sar-preview-server.mjs",
+    "check": "node bin/sar.mjs --check samples/fox-and-star.txt",
+    "assets": "node bin/sar.mjs assets",
     "setup": "python3 scripts/sar-browser-deps.py"
   },
   "dependencies": {

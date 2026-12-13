@@ -1,0 +1,28 @@
+{
+  "id": "snow-still-mouse",
+  "name": "Snow (still-mouse)",
+  "set": "snow",
+  "piece": "still-mouse",
+  "palette": {
+    "skyTop": "#7f94b8",
+    "skyMid": "#c7d5e6",
+    "skyLow": "#f1e7d9",
+    "sun": "#fff1d2",
+    "hill1": "#dbe5f0",
+    "hill2": "#c6d4e5",
+    "hill3": "#b4c6db",
+    "ground": "#f3f7fc",
+    "near": "#f9fcff",
+    "tree": "#5c6472"
+  },
+  "props": [
+    "tree"
+  ],
+  "tags": [
+    "snow",
+    "environment",
+    "still-mouse"
+  ],
+  "created": "2026-12-11",
+  "notes": "paper-cut snow plate; palette drives lib/scene/sets.js"
+}

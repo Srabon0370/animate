@@ -1,0 +1,25 @@
+{
+  "id": "sky-still-kite2",
+  "name": "Sky (still-kite2)",
+  "set": "sky",
+  "piece": "still-kite2",
+  "palette": {
+    "skyTop": "#6f9cc0",
+    "skyMid": "#c2dde7",
+    "skyLow": "#ffc482",
+    "sun": "#fff0bd",
+    "hill": "#8fa98b",
+    "ground": "#7d9678",
+    "near": "#faf4e6"
+  },
+  "props": [
+    "cloud"
+  ],
+  "tags": [
+    "sky",
+    "environment",
+    "still-kite2"
+  ],
+  "created": "2026-12-11",
+  "notes": "paper-cut sky plate; palette drives lib/scene/sets.js"
+}

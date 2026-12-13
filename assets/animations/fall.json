@@ -1,0 +1,12 @@
+{
+  "id": "fall",
+  "once": true,
+  "speed": 1,
+  "amp": 90,
+  "notes": "limbs lift, ears trail",
+  "created": "2026-12-05",
+  "tags": [
+    "action",
+    "fall"
+  ]
+}

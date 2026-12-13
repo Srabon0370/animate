@@ -1,0 +1,12 @@
+{
+  "id": "reach",
+  "once": true,
+  "speed": 0.55,
+  "amp": 1,
+  "notes": "ease out; hold at full reach",
+  "created": "2026-12-05",
+  "tags": [
+    "action",
+    "reach"
+  ]
+}

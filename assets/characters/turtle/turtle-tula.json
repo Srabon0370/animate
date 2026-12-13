@@ -1,0 +1,32 @@
+{
+  "id": "turtle-tula",
+  "name": "Tula",
+  "aliases": [
+    "tula",
+    "turtle",
+    "the turtle"
+  ],
+  "kind": "turtle",
+  "piece": "first-rain-look",
+  "palette": {
+    "skin": "#b9a67f",
+    "skinDark": "#a08d66",
+    "shell": "#8a6b45",
+    "shellDark": "#6b4f2e",
+    "rim": "#b48f63"
+  },
+  "look": null,
+  "voice": {
+    "name": "en-US-AnaNeural",
+    "rate": "-8%",
+    "pitch": "-4Hz"
+  },
+  "scale": 0.92,
+  "hat": "none",
+  "tags": [
+    "turtle",
+    "first-rain-look"
+  ],
+  "created": "2026-12-11",
+  "notes": "turtle puppet; AnaNeural voice"
+}

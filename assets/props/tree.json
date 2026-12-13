@@ -1,0 +1,13 @@
+{
+  "id": "tree",
+  "name": "tree",
+  "type": "tree",
+  "piece": "fox-and-star",
+  "scale": 1,
+  "tags": [
+    "tree",
+    "prop"
+  ],
+  "created": "2026-12-05",
+  "notes": "paper cutout: tree"
+}

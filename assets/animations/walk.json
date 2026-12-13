@@ -1,0 +1,12 @@
+{
+  "id": "walk",
+  "loop": true,
+  "speed": 0.66,
+  "amp": 0.55,
+  "notes": "step cycle, bob on the down beat, counter-swing arms",
+  "created": "2026-12-05",
+  "tags": [
+    "action",
+    "walk"
+  ]
+}

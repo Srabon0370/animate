@@ -1,0 +1,30 @@
+{
+  "id": "mouse",
+  "name": "Mouse",
+  "aliases": [
+    "the mouse",
+    "mouse"
+  ],
+  "kind": "mouse",
+  "piece": "mouse-snow-lantern",
+  "palette": {
+    "fur": "#c3bdb6",
+    "furDark": "#ada69e",
+    "ear": "#f2b8b0",
+    "nose": "#e08a84"
+  },
+  "look": null,
+  "voice": {
+    "name": "en-US-AvaNeural",
+    "rate": "+5%",
+    "pitch": "+30Hz"
+  },
+  "scale": 0.64,
+  "hat": "none",
+  "tags": [
+    "mouse",
+    "mouse-snow-lantern"
+  ],
+  "created": "2026-12-10",
+  "notes": "mouse puppet; AvaNeural voice"
+}

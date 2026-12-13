@@ -1,0 +1,13 @@
+{
+  "id": "bird",
+  "name": "bird",
+  "type": "bird",
+  "piece": "lantern-rabbit",
+  "scale": 1,
+  "tags": [
+    "bird",
+    "prop"
+  ],
+  "created": "2026-12-07",
+  "notes": "paper cutout: bird"
+}

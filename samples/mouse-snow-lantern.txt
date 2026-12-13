@@ -1,0 +1,11 @@
+title: The Mouse and the Snow Lantern
+name: mouse-snow-lantern
+
+A small mouse wakes in the deep snow.
+Mouse: "Where is everyone?" the mouse whispers.
+Cold wind pushes snow across the empty field.
+Mouse: "I am too small," the mouse says.
+A warm light glows under the snow bank.
+The mouse digs and finds a little lantern.
+Mouse: "You waited for me," the mouse says softly.
+The mouse lifts the lantern, and the snow turns gold.
