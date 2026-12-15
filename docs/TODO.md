@@ -21,3 +21,6 @@ Known limits from earlier phases:
 - Piper repeats the native voice model for pitch instead of applying Edge's Hz offset; rate and
   emotion still bend the local take, and each speaking character gets a different model when the
   installed set allows it.
+- `SAR selftest` now covers the Phase 3 surface: `--tts auto|edge|piper` parsing and validation, a
+  real local Piper take, real espeak visemes through `scripts/sar-phonemes.py`, and both
+  `dialogue-voices` and `phonemes` QC checks on good and broken input (about 3 s, no video render).

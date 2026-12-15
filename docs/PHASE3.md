@@ -93,8 +93,8 @@ A separate auto `--stills` run on `samples/fox-and-star.txt` kept the Edge narra
 
 | check | pass condition | sample detail |
 |---|---|---|
-| `dialogue-voices` | every speaking character has a voice, keeps one voice across its lines, and no two speakers share a voice; warns if a speaker matches the narrator | `1 speaker(s), 1 distinct voice(s); narrator en-US-AndrewNeural` |
-| `phonemes` | at least 90% of words in every dialogue line carry `ph` visemes | `2/2 dialogue lines carry phoneme visemes (8/8 words, source espeak)` |
+| `dialogue-voices` | every speaking character has a voice, keeps one voice across its lines, and no two speakers share a voice; a missing, changing or shared voice **fails**; a speaker equal to the narrator warns | `1 speaker(s), 1 distinct voice(s); narrator en-US-AndrewNeural` |
+| `phonemes` | at least 90% of words in every dialogue line carry `ph` visemes; a dialogue film with missing visemes fails | `2/2 dialogue lines carry phoneme visemes (8/8 words, source espeak)` |
 
 The review summary parser now also carries the `narration:` line, so a narration density failure
 is visible to review/QC instead of being dropped from the summary. During this phase, the first
@@ -107,7 +107,8 @@ the length-scale needed for the target words/s in one step, and the final run pa
   voice while the rest are Edge. When the whole endpoint is down, all lines fall back consistently.
 - Piper has no Edge-style Hz pitch offset; emotion and character pacing still change rate, and
   voice identity comes from the model mapping. With fewer installed models than speakers, some
-  Piper speakers can share a model and `dialogue-voices` reports it as a warning.
+  Piper speakers can share a model and `dialogue-voices` fails; install more models with
+  `scripts/sar-piper.py --voice <model>`.
 - Phoneme timing inside a word is spread evenly because espeak gives no per-phoneme timestamps.
   Lip sync follows phonemes, not the audio waveform. This is still not waveform-accurate.
 - Word times still come from faster-whisper when installed, otherwise the letter-based estimate;
@@ -122,16 +123,32 @@ the length-scale needed for the target words/s in one step, and the final run pa
 - `lib/phonemes.mjs` (new) — IPA/rule visemes, `enrichVoice`.
 - `lib/render.mjs` — makeVoice enrichment; review summary includes `narration:`.
 - `lib/scene/rig.js` — phoneme viseme mouth shapes; speaker-only mouth animation.
-- `lib/qc.mjs` — `dialogue-voices`, `phonemes`.
+- `lib/qc.mjs` — `dialogue-voices`, `phonemes`; exported `dialogueChecks` for selftest.
 - `plugins/animate/skills/animate/tools/voice.mjs` — carries voice/speaker/engine into `voice.json`.
-- `bin/sar.mjs` — `--tts`, voice/default logs, cache key includes TTS mode.
+- `bin/sar.mjs` — `--tts`, voice/default logs, cache key includes TTS mode; selftest covers the
+  Phase 3 CLI, real Piper take, real espeak visemes and good/broken QC fixtures.
 - `scripts/sar-piper.py`, `scripts/sar-phonemes.py` (new), `package.json` script.
 - `docs/SAR.md`, `docs/TODO.md`, `AGENTS.md`, this file.
 
+## Selftest coverage
+
+`node bin/sar.mjs selftest` now runs the 9 sample plans and 4 real Phase 3 checks in about 2.7 s
+(no video is rendered; temp takes are removed):
+
+| selftest row | real path exercised | pass condition |
+|---|---|---|
+| `phase3 cli --tts` | `parseArgs` and `normalizeTts` from this `bin/sar.mjs` | `--tts auto`, `edge` and `piper` parse and validate; `--tts bogus` is rejected |
+| `phase3 piper fallback` | `lib/narrate.mjs narrate({ tts: 'piper', force: true })` with the installed local Piper binary and models | a real `piper:<model>` take is written as a RIFF/WAVE file > 4 KB; if Piper is missing the row explicitly fails with the `scripts/sar-piper.py` message and selftest exits 1 |
+| `phase3 phonemes` | `lib/phonemes.mjs enrichVoice` and `scripts/sar-phonemes.py` (espeak-ng) | `The night shines.` gets 3/3 words with valid `LIP_SHAPES`, source `espeak` (e.g. night `N-AY-T`); fails if the helper or espeak source is missing |
+| `phase3 qc dialogue` | exported `dialogueChecks` from `lib/qc.mjs`, also called by `runQC` | good fixture: `dialogue-voices=pass`, `phonemes=pass`; broken fixture (shared voice, missing `ph`): both `fail` |
+
 ## Verification summary
 
-- `node bin/sar.mjs selftest`: 9/9 sample scripts pass both orientations.
-- Fresh `-H -V --tts piper` sample: both formats 30/30 QC, review PASS, runtime 201.8 s.
+- `node bin/sar.mjs selftest`: 9/9 sample scripts and 4/4 Phase 3 checks pass (~2.7 s), exit 0;
+  with `SAR_PIPER_BIN=/nonexistent` the Piper row explicitly fails and selftest exits 1; `--tts bogus`
+  exits 1 with `unknown --tts mode` from the real CLI path.
+- Fresh `-H -V --tts piper` sample: both formats 30/30 QC, review PASS, runtime 201.8 s; both QC
+  reports re-run after the selftest changes and still PASS 30/30.
 - Auto fallback forced-path run: all-Piper 3-line film, review PASS, QC 29/30 (expected no-cast
   warning), 55.3 s.
 - Rule phonemizer without Piper: 52/52 words, source `rules`.

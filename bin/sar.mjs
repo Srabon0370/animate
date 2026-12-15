@@ -10,6 +10,7 @@
 // the same result lands in pieces/<name>/renders/run.json. Every run is fingerprinted, so an
 // unchanged script + options publish from disk instead of rendering again.
 import fs from 'node:fs';
+import os from 'node:os';
 import path from 'node:path';
 import { parseScript } from '../lib/script.mjs';
 import { compose, slugify, ROOT, FORMATS } from '../lib/compose.mjs';
@@ -21,7 +22,8 @@ import { deliver } from '../lib/deliver.mjs';
 import { direct, applyPlan, planLine, SHOTS, SETS } from '../lib/direct.mjs';
 import { writeCaptions } from '../lib/captions.mjs';
 import { fingerprint, readRun, writeRun, sha256File, cachedRender } from '../lib/cache.mjs';
-import { runQC, writeQC } from '../lib/qc.mjs';
+import { runQC, writeQC, dialogueChecks } from '../lib/qc.mjs';
+import { enrichVoice, LIP_SHAPES } from '../lib/phonemes.mjs';
 import { repairScenes, sceneWindows, scenesForTimes } from '../lib/repair.mjs';
 
 const USAGE = `SAR — script animation render
@@ -32,7 +34,7 @@ const USAGE = `SAR — script animation render
   SAR -V -H <script>       both formats in one run, one narrator
   SAR assets [query]       search the asset library (characters, places, props, rigs, actions)
   SAR assets --merge       fold duplicate character files into one design per name
-  SAR selftest             check every sample script and the library, no render (~2s)
+  SAR selftest             check every sample script, the library and the Phase 3 voice/QC path, no render (~5s)
   SAR share <piece dir>    re-upload an already-rendered piece
 
 options
@@ -64,6 +66,11 @@ options
   --no-voice         render silent (the score alone)`;
 
 const VALUED = new Set(['format', 'style', 'bpm', 'name', 'workers', 'cap-scale', 'voice', 'tts', 'stills', 'kind', 'repair', 'plan-file', 'encode']);
+const TTS_MODES = ['auto', 'edge', 'piper'];
+const normalizeTts = (raw) => {
+  const mode = String(raw ?? process.env.SAR_TTS ?? 'auto').toLowerCase();
+  return TTS_MODES.includes(mode) ? mode : null;
+};
 
 // a script may declare its own shape: "format: wide" / "format: 16:9" / "format: vertical"
 function normalizeFormat(f) {
@@ -308,9 +315,96 @@ async function main() {
       }
       problems.push(...bad.map((b) => `${f}: ${b}`));
     }
-    return finish({ ok: problems.length === 0, samples: rows.length, problems }, (p) => {
+    // ---- Phase 3 surface: real CLI parsing, local Piper synthesis, espeak visemes, and both QC
+    // checks on good and broken input. No film is rendered and the temp takes are removed.
+    const phase3 = [];
+    const p3 = (name, ok, detail) => {
+      phase3.push({ name, ok, detail });
+      if (!ok) problems.push(`phase3 ${name}: ${detail}`);
+    };
+    try {
+      const cliModes = TTS_MODES.filter((mode) => {
+        const p = parseArgs(['--tts', mode, 'story.txt']);
+        return p.options.get('tts') === mode && p.positionals[0] === 'story.txt' && normalizeTts(p.options.get('tts')) === mode;
+      });
+      const badArgv = parseArgs(['--tts', 'bogus', 'story.txt']);
+      const badRejected = badArgv.options.get('tts') === 'bogus' && normalizeTts(badArgv.options.get('tts')) === null;
+      p3('cli --tts', cliModes.length === TTS_MODES.length && badRejected,
+        `parsed+validated ${cliModes.join('/') || 'none'}; invalid mode ${badRejected ? 'rejected' : 'NOT rejected'}`);
+    } catch (e) { p3('cli --tts', false, e.message); }
+
+    const tmpRoot = fs.mkdtempSync(path.join(os.tmpdir(), 'sar-selftest-'));
+    try {
+      let piperOk = false, piperDetail = '', piperMs = 0;
+      try {
+        const d = path.join(tmpRoot, 'piper'); fs.mkdirSync(d, { recursive: true });
+        const t = Date.now();
+        const take = await narrate({ dir: d, beats: [{ kind: 'title', text: 'A small light shines in the quiet dark.', speech: 'A small light shines in the quiet dark.', speaker: null, emotion: 'neutral' }], cast: [], voice: 'andrew', tts: 'piper', rate: '-40%', force: true });
+        piperMs = Date.now() - t;
+        const line = take.script.lines[0];
+        const wav = path.join(d, 'voice', line.file);
+        const buf = fs.existsSync(wav) ? fs.readFileSync(wav) : Buffer.alloc(0);
+        const riff = buf.length > 44 && buf.subarray(0, 4).toString() === 'RIFF' && buf.subarray(8, 12).toString() === 'WAVE';
+        piperOk = line.engine === 'piper' && String(line.voice).startsWith('piper:') && riff && buf.length > 4000;
+        piperDetail = piperOk
+          ? `real ${line.voice} WAV ${buf.length} B in ${(piperMs / 1000).toFixed(1)}s`
+          : `engine ${line.engine}, file ${line.file}, bytes ${buf.length}, RIFF ${riff}`;
+      } catch (e) {
+        piperDetail = `unavailable/failed: ${e.message}`;
+      }
+      p3('piper fallback', piperOk, piperDetail);
+
+      let phOk = false, phDetail = '';
+      try {
+        const d = path.join(tmpRoot, 'phonemes'); fs.mkdirSync(d, { recursive: true });
+        fs.writeFileSync(path.join(d, 'voice.json'), JSON.stringify({ lines: [{ id: 'l1', text: 'The night shines.', t0: 0, t1: 1.2,
+          words: [{ w: 'The', t0: 0, t1: 0.3 }, { w: 'night', t0: 0.3, t1: 0.8 }, { w: 'shines', t0: 0.8, t1: 1.2 }] }] }));
+        const ph = enrichVoice(d);
+        const v = JSON.parse(fs.readFileSync(path.join(d, 'voice.json'), 'utf8'));
+        const words = v.lines[0].words;
+        const valid = words.every((w) => Array.isArray(w.ph) && w.ph.length > 0 && w.ph.every((x) => Object.hasOwn(LIP_SHAPES, x)));
+        const helper = fs.existsSync(path.join(ROOT, 'scripts', 'sar-phonemes.py'));
+        const espeak = ph?.source === 'espeak';
+        phOk = valid && helper && espeak;
+        phDetail = `${words.filter((w) => w.ph?.length).length}/${words.length} words, source ${ph?.source || 'none'}, helper ${helper ? 'present' : 'missing'}, night ${words[1].ph?.join('-') || 'missing'}`;
+      } catch (e) { phDetail = e.message; }
+      p3('phonemes', phOk, phDetail);
+
+      let qcOk = false, qcDetail = '';
+      try {
+        const lines = [{ i: 0, dialogue: true, speaker: 'rabbit' }, { i: 1, dialogue: true, speaker: 'fox' }];
+        const goodVoice = {
+          narrator: 'en-US-AndrewNeural', phonemes: { source: 'espeak' },
+          lines: [
+            { voice: 'en-US-AnaNeural', words: [{ w: 'Hi', t0: 0, t1: 0.4, ph: ['H', 'AY'] }] },
+            { voice: 'en-GB-RyanNeural', words: [{ w: 'Go', t0: 0.4, t1: 0.8, ph: ['G', 'OW'] }] },
+          ],
+        };
+        const badVoice = {
+          narrator: 'en-US-AndrewNeural', phonemes: { source: 'none' },
+          lines: [
+            { voice: 'en-US-AnaNeural', words: [{ w: 'Hi', t0: 0, t1: 0.4 }] },
+            { voice: 'en-US-AnaNeural', words: [{ w: 'Go', t0: 0.4, t1: 0.8 }] },
+          ],
+        };
+        const status = (checks, id) => checks.find((c) => c.id === id)?.status || 'missing';
+        const good = dialogueChecks({ lines, voiceDoc: goodVoice });
+        const bad = dialogueChecks({ lines, voiceDoc: badVoice });
+        const goodPass = status(good, 'dialogue-voices') === 'pass' && status(good, 'phonemes') === 'pass';
+        const badFail = status(bad, 'dialogue-voices') === 'fail' && status(bad, 'phonemes') === 'fail';
+        qcOk = goodPass && badFail;
+        qcDetail = `good dialogue-voices=${status(good, 'dialogue-voices')} phonemes=${status(good, 'phonemes')}; broken dialogue-voices=${status(bad, 'dialogue-voices')} phonemes=${status(bad, 'phonemes')}`;
+      } catch (e) { qcDetail = e.message; }
+      p3('qc dialogue', qcOk, qcDetail);
+    } finally {
+      fs.rmSync(tmpRoot, { recursive: true, force: true });
+    }
+
+    if (problems.length) process.exitCode = 1;
+    return finish({ ok: problems.length === 0, samples: rows.length, phase3, problems }, (p) => {
       for (const r of rows) log(`${r.ok ? 'PASS' : 'FAIL'}  ${r.file.padEnd(30)} ${String(r.lines ?? '?').padStart(2)} lines  ${String(r.cast ?? '?').padStart(1)} cast  ${String(r.variety ?? '?')} shots  arc ${r.arc}  ${r.sets || ''}`);
-      log(problems.length ? `${problems.length} problem(s)` : `all ${p.samples} sample scripts plan cleanly in both orientations`);
+      for (const c of p.phase3) log(`${c.ok ? 'PASS' : 'FAIL'}  phase3 ${c.name.padEnd(15)} ${c.detail}`);
+      log(problems.length ? `${problems.length} problem(s)` : `all ${p.samples} sample scripts and ${p.phase3.length} Phase 3 checks pass`);
     });
   }
 
@@ -369,8 +463,9 @@ async function main() {
   const charBundle = bundle({ story, piece: slug });
   const dir = path.join(ROOT, 'pieces', slug);
   const voiceName = opt('voice', parsed.meta.voice || 'andrew');
-  const ttsMode = String(opt('tts', process.env.SAR_TTS || 'auto')).toLowerCase();
-  if (!['auto', 'edge', 'piper'].includes(ttsMode)) throw new Error(`unknown --tts mode "${ttsMode}" (use auto, edge or piper)`);
+  const ttsRaw = opt('tts', process.env.SAR_TTS || 'auto');
+  const ttsMode = normalizeTts(ttsRaw);
+  if (!ttsMode) throw new Error(`unknown --tts mode "${ttsRaw}" (use auto, edge or piper)`);
   const voiceOn = !has('no-voice');
   const voiceWord = voiceOn ? `voice:${voiceName}:${ttsMode}` : 'silent';
 

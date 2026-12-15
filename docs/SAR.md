@@ -69,7 +69,7 @@ their body is doing, and how the camera sees it**.
 SAR story.txt --check         # plan, cast, scenes, timing, warnings; no render (~0.1 s)
 SAR story.txt --plan          # the director's plan and the emotional arc
 SAR story.txt --stills 4,12   # draw those seconds as a contact sheet (~20 s, no video)
-SAR selftest                  # every sample script, both orientations, no render (~2 s)
+SAR selftest                  # samples, both orientations, Phase 3 voice/phoneme/QC checks, no render (~3 s)
 SAR assets fox                # search the library
 ```
 
@@ -298,6 +298,11 @@ scale — not with a guess based on the character's name.
 | lip sync | every dialogue line has word times covering its spoken span |
 | dialogue voices | every speaking character keeps one voice; no two speakers share a voice; warns if a speaker matches the narrator |
 | phonemes | every dialogue line's words carry viseme data, with the source (espeak or rules) reported |
+
+`SAR selftest` exercises the Phase 3 surface against the real code with no film render: `--tts
+auto|edge|piper` parsing and validation, a real local Piper take, real espeak visemes via
+`scripts/sar-phonemes.py`, and `dialogue-voices`/`phonemes` on good and broken input. It fails
+explicitly if Piper or espeak is unavailable.
 | cut lead | each cut opens before its line (0.05–0.80 s) |
 | audio fit | no spoken word runs past its own shot into the next picture |
 | set agreement | every shot is in the place its line names (catches a `--plan-file` mismatch) |
