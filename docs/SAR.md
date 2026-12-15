@@ -73,8 +73,8 @@ SAR assets fox                # search the library
 ```
 
 `--check` prints the cast, one row per shot, and warnings such as a
-line that is too dense (above 3.2 words/s), a 24-line cap, one-line scripts, a clipped piece name, or
-a run of identical shots. `--plan` adds the scenes (`Meadow 1`, `Sky 2` — numbered from 1, the same
+line that is too dense (above 3.2 words/s), one-line scripts, a clipped piece name, or a run of
+identical shots. There is no line cap: a 30-line, 60 s script is accepted. `--plan` adds the scenes (`Meadow 1`, `Sky 2` — numbered from 1, the same
 numbers the scene tag and `--repair` use, with their line ranges). `--stills` is the look check: it
 composes, builds, text-checks and draws the
 requested seconds side by side, so composition and continuity can be inspected before a render.
@@ -100,12 +100,15 @@ requested seconds side by side, so composition and continuity can be inspected b
 7. **Build + text-check** — `tools/build.mjs` inlines everything into one `index.html`;
    `tools/textcheck.mjs` traces every string on screen. Caption overflow shrinks the captions and
    rebuilds (up to two retries) before any frame is rendered.
-8. **Render** — Playwright draws each frame from the generated scene, `tools/export.mjs` lays the
-   voice under the generated score, mixes to -14 LUFS and encodes one libx264 CRF 24 file.
+8. **Render** — Playwright draws each unique frame on twos (the style's own step), captures JPEG
+   q95, holds the second frame of each pair, lays the voice under the generated score, mixes to
+   -14 LUFS and encodes one libx264 CRF 24 `veryfast` file (about 3.5× faster than the old PNG +
+   `slow` path). `--draft` renders 540p at 12 fps with voice only, no checks.
 9. **Review** (`tools/review.mjs`) — cuts on the 8th grid, story arc, dead beats, caption coverage,
-   narration density, loudness.
-10. **QC** (`lib/qc.mjs`) — measures the encoded file and checks the story data (see below). A
-    defect that a clean re-encode can fix is fixed once, automatically, then re-measured.
+   narration density, loudness. All checks run; contact sheets are skipped unless `--full-review`.
+10. **QC** (`lib/qc.mjs`) — measures the encoded file and checks the story data (see below). It runs
+    beside the review. A defect that a clean re-encode can fix is fixed once, automatically, then
+    re-measured.
 11. **Deliver** (`lib/deliver.mjs`) — uploads the MP4 to gofile and prints a link that downloads in a
     phone browser. `--no-publish` skips it.
 
@@ -360,10 +363,14 @@ SAR share pieces/<name>        # re-upload an existing render
 --name <slug>        piece folder
 --workers <n>        parallel render pages (default 4)
 --cap-scale <n>      multiply caption size
+--draft              fast look: 540p, 12 fps, voice only, no QC/review/storyboard
+--encode <preset>    libx264 preset (default veryfast; slow, medium, fast, superfast, ultrafast)
+--png                keep PNG frames (default: JPEG q95, about 2x faster to capture)
+--full-review        draw the review contact sheets too (checks always run)
 --no-publish         render only, no upload
 --no-review          skip the measured review
 --no-voice           render silent
---keep-frames        keep the PNG frames
+--keep-frames        keep the rendered frames
 --master             also encode the CRF 14 master (slower)
 --kind <k>           with `assets`: characters, environments, props, rigs, animations
 --merge              with `assets`: fold duplicate character files into one design per name

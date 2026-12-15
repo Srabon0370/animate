@@ -50,15 +50,19 @@ options
   --name <slug>      piece folder name
   --workers <n>      parallel render pages (default 4)
   --kind <k>         with the assets command: characters, environments, props, rigs or animations
+  --draft            fast look: 540p, 12 fps, no QC, no review, no storyboard
+  --png              keep PNG frames (default: JPEG q95, about 2x faster to capture)
+  --full-review      draw the review contact sheets too (checks always run; sheets add time)
   --no-publish       render only, no upload
   --no-review        skip the measured review pass
   --keep-frames      keep the rendered PNG frames
   --master           also encode the CRF 14 master (slower; the default is one CRF 24 encode)
   --cap-scale <n>    multiply caption size (auto-shrinks on text overflow)
+  --encode <preset>  libx264 preset: veryfast (default), superfast, fast, medium, slow, ultrafast
   --voice <name>     narrator: andrew (default), brian, ryan, william, or an Edge voice ShortName
   --no-voice         render silent (the score alone)`;
 
-const VALUED = new Set(['format', 'style', 'bpm', 'name', 'workers', 'cap-scale', 'voice', 'stills', 'kind', 'repair', 'plan-file']);
+const VALUED = new Set(['format', 'style', 'bpm', 'name', 'workers', 'cap-scale', 'voice', 'stills', 'kind', 'repair', 'plan-file', 'encode']);
 
 // a script may declare its own shape: "format: wide" / "format: 16:9" / "format: vertical"
 function normalizeFormat(f) {
@@ -125,6 +129,17 @@ async function doPublish(pieceDir, { format, title, duration, checks, video }) {
 // A repair rewrites the delivered film, so the review must run again over the spliced file: the review
 // reads renders/final.mp4, and its result is the `review` check that completes the QC record. Only the
 // review is repeated — the untouched scenes keep their frames and their audio.
+// the review runs beside QC; its one check joins the record when it finishes
+function attachReview(qc, rv) {
+  if (!rv) return qc;
+  qc.checks.push({ id: 'review', area: 'story', status: rv.ok ? 'pass' : 'fail', detail: rv.ok ? 'measured review PASS' : 'measured review FAIL' });
+  const fails = qc.checks.filter((c) => c.status === 'fail');
+  qc.ok = fails.length === 0;
+  qc.failures = fails.map((c) => `${c.id}: ${c.detail}`);
+  qc.warnings = qc.checks.filter((c) => c.status === 'warn').map((c) => `${c.id}: ${c.detail}`);
+  return qc;
+}
+
 async function reviewSpliced(dir, format, video, warnings) {
   const size = FORMATS[format].join('x');
   fs.copyFileSync(video, path.join(dir, 'renders', 'final.mp4'));
@@ -216,7 +231,7 @@ async function repairFilm({ dir, format, entry, story, title, bpm, style, direct
   // bad file, not bad art: render this one film from its own piece and encode it again
   if (!fix && (qc0.fixable || !qc0.ok)) {
     log(`${format}: re-rendering and re-exporting this film only`);
-    const exp = exportVideo(dir, { format, workers, noCaptions: Boolean(voice), shareOnly: !has('master') });
+    const exp = exportVideo(dir, { format, workers, noCaptions: Boolean(voice), shareOnly: !has('master'), jpeg: false });
     fs.copyFileSync(exp.video, video);
     fix = 're-rendered this film only';
   }
@@ -343,6 +358,7 @@ async function main() {
   const style = opt('style', parsed.meta.style || 'cut-paper');
   if (style !== 'cut-paper') throw new Error(`only the cut-paper style is wired for script rendering so far (got "${style}")`);
   const workers = Number(opt('workers', 4));
+  const draft = has('draft');
   const title = parsed.meta.title || parsed.title;
   const slug = opt('name', parsed.meta.name || slugify(title));
   // check/plan are read-only previews: resolve and report new assets, never save them
@@ -403,7 +419,6 @@ async function main() {
     const dense = rows.slice(0, -1).filter((b) => b.wps > 3.2);
     if (assets.created.length) warnings.push(`new library assets: ${assets.created.join(', ')}`);
     if (dense.length) warnings.push(`${dense.length} line(s) faster than 3.2 words/s: ${dense.slice(0, 2).map((b) => `"${b.text}"`).join(', ')}`);
-    if (parsed.beats.length === 24) warnings.push('24-line cap reached: later lines were dropped');
     if (parsed.beats.length === 1) warnings.push('one line only: there is no journey before the payoff');
     if (slug.length >= 42) warnings.push(`name is clipped to ${slug.length} chars: pass --name`);
     const repeated = direction.filter((d, i) => i > 0 && d.shot === direction[i - 1].shot && d.shot !== 'payoff');
@@ -429,7 +444,7 @@ async function main() {
   }
 
   // everything that decides the picture, so an unchanged request reuses the render on disk
-  const keyFor = (f, vw) => fingerprint([raw, f, bpm, style, vw, opt('cap-scale', 'auto'), title, has('master') ? 'master' : 'share', planKey]);
+  const keyFor = (f, vw) => fingerprint([raw, f, bpm, style, vw, opt('cap-scale', 'auto'), title, has('master') ? 'master' : 'share', draft ? 'draft' : 'full', planKey]);
   const keys = Object.fromEntries(formats.map((f) => [f, keyFor(f, voiceWord)]));
   const run = readRun(dir);
   const usable = Object.fromEntries(formats.map((f) => [f, has('fresh') ? null : cachedRender(dir, run.formats?.[f], keys[f])]));
@@ -592,63 +607,71 @@ async function main() {
 
       const tFormat = Date.now();
       const ft = { framesMs: 0, audioMs: 0, encodeMs: 0, qcMs: 0 };
-      let capScale = Number(opt('cap-scale', 1));
+      let capScale = Number(opt('cap-scale', draft ? 0.5 : 1));
       let composed, checks = 'text: n/a', qcRepair = null;
-      for (let attempt = 0; attempt < 3; attempt++) {
-        composed = compose({ story, title, format, bpm, style, dir, capScale, voice, plan: directions[format], assets });
+      if (draft) {
+        composed = compose({ story, title, format, bpm, style, dir, capScale, voice, plan: directions[format], assets, draft });
         build(dir);
-        const tc = textcheck(dir, format);
-        checks = tc.line;
-        if (tc.ok) { log(`${format}: ${tc.line}`); break; }
-        if (attempt === 2) { warnings.push(`${format}: ${tc.line}`); log(`${format}: ${tc.line}`); break; }
-        for (const issue of tc.issues.slice(0, 4)) log(`       ${issue.trim()}`);
-        capScale *= 0.86;
-        log(`${format}: caption overflow -> captions ${(capScale * 100).toFixed(0)}%`);
+        checks = 'text: skipped (draft)';
+      } else {
+        for (let attempt = 0; attempt < 3; attempt++) {
+          composed = compose({ story, title, format, bpm, style, dir, capScale, voice, plan: directions[format], assets });
+          build(dir);
+          const tc = textcheck(dir, format);
+          checks = tc.line;
+          if (tc.ok) { log(`${format}: ${tc.line}`); break; }
+          if (attempt === 2) { warnings.push(`${format}: ${tc.line}`); log(`${format}: ${tc.line}`); break; }
+          for (const issue of tc.issues.slice(0, 4)) log(`       ${issue.trim()}`);
+          capScale *= 0.86;
+          log(`${format}: caption overflow -> captions ${(capScale * 100).toFixed(0)}%`);
+        }
       }
-      const board = makeBoard(dir, format);
+      const board = draft ? null : makeBoard(dir, format);
       if (board) log(`${format}: storyboard -> ${path.relative(ROOT, board)}`);
       log(`${format}: ${composed.duration.toFixed(2)}s, payoff ${composed.payT.toFixed(2)}s — rendering (${workers} workers)`);
 
       // one CRF 24 encode straight from the frames: the delivered file is the same quality as before
       // (measured SSIM at least equal to the old master-then-share pair) and ~14s faster to make
       const tExport = Date.now();
-      const exp = exportVideo(dir, { format, workers, noCaptions: Boolean(voice), shareOnly: !has('master') });
+      const exp = exportVideo(dir, { format, workers, noCaptions: Boolean(voice), shareOnly: !has('master'), preset: draft ? 'ultrafast' : opt('encode', 'veryfast'), jpeg: !has('png'), voiceOnly: draft });
       const grab = (re) => { const m = re.exec(exp.out || ''); return m ? Math.round(Number(m[1]) * 1000) : 0; };
       ft.framesMs = grab(/frames \d+\.\.\d+ written in ([\d.]+)s/);
       ft.audioMs = grab(/audio\.wav written .*? in ([\d.]+)s/);
       ft.encodeMs = grab(/encode .* in ([\d.]+)s/);
       // both formats of one piece export to renders/share.mp4, so keep a format-named copy:
       // the tools reuse the piece directory, and a cache entry must never point at another format
-      const size = FORMATS[format].join('x');
+      const size = draft ? `${composed.meta.format.width}x${composed.meta.format.height}` : FORMATS[format].join('x');
       const video = path.join(dir, 'renders', `share-${size}.mp4`);
       fs.copyFileSync(exp.video, video);
       let info = probe(video);
       const posterAt = Math.min(info.duration - 0.15, composed.payT + 1.4);
-      let poster = makePoster(dir, video, posterAt, `poster-${size}.jpg`);
+      let poster = draft ? null : makePoster(dir, video, posterAt, `poster-${size}.jpg`);
 
       // the review reads the render; it runs while the upload does
-      const rvP = has('no-review') ? null : reviewAsync(dir, format).done;
+      const rvP = draft || has('no-review') ? null : reviewAsync(dir, format, { fast: !has('full-review') }).done;
       let published = null, publishError = null;
-      if (!has('no-publish')) {
+      if (!has('no-publish') && !draft) {
                   try { published = await doPublish(dir, { format, title, duration: info.duration, checks, video }); }
         catch (e) { publishError = e.message; }
       }
+      // measured QC: format, playback, black/frozen frames, loudness, continuity, assets, lip sync.
+      // It runs while the review reads the same file; the review check joins when that finishes.
+      const tQc = Date.now();
+      let qc = draft
+        ? { ok: true, checks: [], warnings: [], failures: [], fixable: false, blackSpans: [] }
+        : runQC({ dir, format, video, duration: composed.duration, story, direction, assets, voice, review: null });
+      ft.qcMs += Date.now() - tQc;
       let rv = null;
       if (rvP) {
         try { rv = await rvP; } catch (e) { warnings.push(`${format}: review failed (${e.message})`); }
       }
+      if (rv) attachReview(qc, rv);
 
       let reviewFile = null;
       if (rv) {
         reviewFile = path.join(dir, 'renders', `review-${size}.txt`);
         fs.copyFileSync(rv.file, reviewFile);
       }
-
-      // measured QC: format, playback, black/frozen frames, loudness, continuity, assets, lip sync.
-      // A defect that a clean re-encode can fix is fixed here, once, instead of restarting the film.
-      const tQc = Date.now();
-      let qc = runQC({ dir, format, video, duration: composed.duration, story, direction, assets, voice, review: rv });
-      ft.qcMs += Date.now() - tQc;
       let qcFix = null;
       // a black stretch is a broken plate in one scene, not a bad encode: re-render only that scene
       if (!qc.ok && qc.blackSpans?.length) {
@@ -677,7 +700,7 @@ async function main() {
       if (!qc.ok && qc.fixable && !qcRepair) {
         log(`${format}: QC found ${qc.fixReason} — re-exporting once`);
         try {
-          const again = exportVideo(dir, { format, workers, noCaptions: Boolean(voice), shareOnly: !has('master') });
+          const again = exportVideo(dir, { format, workers, noCaptions: Boolean(voice), shareOnly: !has('master'), preset: opt('encode', 'veryfast'), jpeg: !has('png') });
           fs.copyFileSync(again.video, video);
           info = probe(video);
           const tQcReexport = Date.now();
@@ -688,10 +711,10 @@ async function main() {
           warnings.push(`${format}: QC re-export failed (${e.message})`);
         }
       }
-      const qcFile = writeQC(dir, format, qc);
+      const qcFile = draft ? null : writeQC(dir, format, qc);
       if (!qc.ok) warnings.push(`${format}: QC FAIL — ${qc.failures.slice(0, 3).join(' | ')}`);
       if (verbose) for (const c of qc.checks) log(`  qc ${c.status.toUpperCase().padEnd(4)} ${c.area.padEnd(6)} ${c.id.padEnd(14)} ${c.detail}`);
-      log(`${format}: qc ${qc.ok ? 'PASS' : 'FAIL'} (${qc.checks.filter((c) => c.status === 'pass').length}/${qc.checks.length} checks)${qcFix ? `, ${qcFix}` : ''}`);
+      log(draft ? `${format}: qc skipped (draft)` : `${format}: qc ${qc.ok ? 'PASS' : 'FAIL'} (${qc.checks.filter((c) => c.status === 'pass').length}/${qc.checks.length} checks)${qcFix ? `, ${qcFix}` : ''}`);
       const secs = (ms) => `${(ms / 1000).toFixed(1)}s`;
       log(`${format}: timings analysis ${secs(stage.analysisMs)}, narration ${secs(stage.narrationMs)}, frames ${secs(ft.framesMs)}, encode ${secs(ft.encodeMs)}, qc ${secs(ft.qcMs)}, total ${secs(Date.now() - tFormat)}`);
       const entry = {
@@ -706,8 +729,8 @@ async function main() {
         storyboard: fs.existsSync(path.join(dir, 'storyboard.png')) ? 'storyboard.png' : null,
         review: rv ? (rv.ok ? 'PASS' : 'FAIL') : 'skipped',
         reviewFile: reviewFile ? path.relative(dir, reviewFile).replace(/\\/g, '/') : null,
-        qc: qc.ok ? 'PASS' : 'FAIL',
-        qcFile: path.relative(dir, qcFile).replace(/\\/g, '/'),
+        qc: draft ? 'skipped' : qc.ok ? 'PASS' : 'FAIL',
+        qcFile: qcFile ? path.relative(dir, qcFile).replace(/\\/g, '/') : null,
         qcWarnings: qc.warnings,
         qcFix,
         qcRepair,

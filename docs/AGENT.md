@@ -17,7 +17,6 @@ Check first. Warnings worth fixing before a render:
 | warning | fix |
 |---|---|
 | `faster than 3.2 words/s` | split the line |
-| `24-line cap reached` | shorten the script |
 | `most shots are the same type` | add a place, an object or a motion to the lines, or override shots |
 | `name is clipped` | pass `--name` |
 | `new library assets: …` | informational: the library created those entries this run |

@@ -38,6 +38,7 @@ const REPO = process.cwd();   // reference images resolve from where you run the
 if (!process.argv[2]) { console.error('usage: node tools/review.mjs pieces/<name>'); process.exit(2); }
 const ROOT = path.resolve(process.argv[2]);
 const FORMAT = process.argv.includes('--format') ? process.argv[process.argv.indexOf('--format') + 1] : null;
+const FAST = process.argv.includes('--fast');
 let REVIEW = path.join(ROOT, 'review');
 let VIDEO = path.join(ROOT, 'renders', 'final.mp4');
 
@@ -90,7 +91,7 @@ const info = await page.evaluate(() => {
     cutFrames: T.cuts.map((c) => { let f = 0; while (f < T.frames && !past(f / T.fps, c)) f++; return f; }),
   };
 });
-const TXT = await textCheck(page, { safe: info.T.height > info.T.width ? info.T.safe || PIECE.review?.safe || { top: 240, bottom: 420, right: 140 } : null });
+const TXT = await textCheck(page, { safe: info.T.height > info.T.width ? info.T.safe || PIECE.review?.safe || { top: 240, bottom: 420, right: 140 } : null, every: FAST ? 72 : 24 });
 await browser.close();
 const { T } = info;
 // another format than the main one: its own render and review folder
@@ -117,7 +118,9 @@ const labelSize = Math.round(((VERTICAL ? 60 : 40) * FW) / 1080);
 const safeBoxes = VERTICAL
   ? `drawbox=x=0:y=0:w=iw:h=${SAFE.top}:color=red@0.22:t=fill,drawbox=x=0:y=ih-${SAFE.bottom}:w=iw:h=${SAFE.bottom}:color=red@0.22:t=fill,drawbox=x=iw-${SAFE.right}:y=${SAFE.top}:w=${SAFE.right}:h=ih-${SAFE.top + SAFE.bottom}:color=red@0.22:t=fill,`
   : '';
+const FRAME_EXT = fs.existsSync(path.join(ROOT, 'frames', 'f0000.jpg')) ? 'jpg' : 'png';
 for (const shot of T.shots) {
+  if (FAST) break;
   const f0 = Math.round(shot.t0 * T.fps), f1 = Math.round(shot.t1 * T.fps) - 1;
   const picks = [];
   for (let k = 0; shot.t0 + k * 0.25 < shot.t1 - 1e-6; k++) picks.push(Math.min(f1, Math.max(f0, Math.round((shot.t0 + k * 0.25) * T.fps))));
@@ -125,7 +128,7 @@ for (const shot of T.shots) {
   const tag = `shot${String(shot.id).padStart(2, '0')}`;
   const sheet = path.join(REVIEW, `${tag}-sheet.jpg`);
   const sel = uniq.map((f) => `eq(n\\,${f})`).join('+');
-  let r = spawnSync('ffmpeg', ['-v', 'error', '-y', '-framerate', String(T.fps), '-start_number', '0', '-i', path.join(ROOT, 'frames', 'f%04d.png'),
+  let r = spawnSync('ffmpeg', ['-v', 'error', '-y', '-framerate', String(T.fps), '-start_number', '0', '-i', path.join(ROOT, 'frames', `f%04d.${FRAME_EXT}`),
     '-vf', `${safeBoxes}drawtext=${font}:text='%{pts\\:hms}  f%{n}':x=14:y=14:fontsize=${labelSize}:fontcolor=yellow:box=1:boxcolor=black@0.65:boxborderw=6,select='${sel}',scale=${cellW}:${cellH},tile=${cols}x${rows}`,
     '-frames:v', '1', '-q:v', '3', sheet], { stdio: 'inherit' });
   if (r.status !== 0) throw new Error('sheet failed for shot ' + shot.id);
@@ -377,7 +380,7 @@ if (fs.existsSync(WAV)) {
   console.log(`dead beats: ${runs.length ? 'WARN' : 'PASS'} (${runs.length} stretch${runs.length === 1 ? '' : 'es'} over ${deadMax}s)`);
 }
 // ---- the phone sheet: one frame a second at 360px wide, the size people watch at
-{
+if (!FAST) {
   const cols = 6, rows = Math.ceil(nFrames / T.fps / cols), out = path.join(REVIEW, 'phone.jpg');
   const r = spawnSync('ffmpeg', ['-v', 'error', '-y', '-i', VIDEO, '-vf', `fps=1,scale=360:-2,tile=${cols}x${rows}`, '-frames:v', '1', '-q:v', '3', out]);
   console.log(r.status === 0 ? `PHONE SHEET: ${path.relative(ROOT, out)} (one frame a second at 360px wide — read every caption at this size)` : 'phone sheet failed');

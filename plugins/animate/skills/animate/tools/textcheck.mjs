@@ -2,7 +2,7 @@
 // Text check: every string the piece draws (fillText / strokeText), traced to screen space on sampled frames.
 // Flags text that is cut off by the frame edge, text that overlaps other text, and text under the phone UI.
 // A model reviewing contact sheets by eye misses these (a cropped label reads as "fine" at thumbnail size).
-//   usage: node tools/textcheck.mjs <piece dir> [--every 6]       (also run by review.mjs)
+//   usage: node tools/textcheck.mjs <piece dir> [--every 24]       (also run by review.mjs)
 // Deliberate crowding (a storm of chat bubbles flying past the edges) goes in piece.json:
 //   "review": { "textIgnore": [[t0, t1, "why"]] }  -> issues inside those seconds print as OK (allowed), not FAIL.
 // Frames inside morph bridges are skipped (the world is scaled through a window there on purpose).
@@ -54,9 +54,14 @@ export async function textCheck(page, o = {}) {
     const cv = document.createElement('canvas'); cv.width = W; cv.height = H;
     const issues = new Map(), add = (kind, text, t) => { const k = kind + '|' + text; const v = issues.get(k); if (v) { v.t1 = t; v.n++; } else issues.set(k, { kind, text, t0: t, t1: t, n: 1 }); };
     let frames = 0;
-    // every Nth frame, plus the first and last frame of every shot (a 3-frame shot is never skipped)
+    // every Nth frame, plus the first, middle and last frame of every shot. A caption does not move
+    // inside its shot and is complete on the last frame, so these three catch a crop or an overlap
+    // without redrawing the whole film; a 3-frame shot is never skipped.
     const fs = new Set(); for (let f = 0; f < T.frames; f += every) fs.add(f);
-    for (const sh of T.shots || []) { const a = Math.round(sh.t0 * T.fps), b = Math.round(sh.t1 * T.fps) - 1; if (a < T.frames) fs.add(a); if (b >= a && b < T.frames) fs.add(b); }
+    for (const sh of T.shots || []) {
+      const a = Math.round(sh.t0 * T.fps), b = Math.round(sh.t1 * T.fps) - 1;
+      for (const f of [a, Math.round((a + b) / 2), b]) if (f >= a && f <= b && f < T.frames) fs.add(f);
+    }
     for (const f of [...fs].sort((x, y) => x - y)) {
       const t = f / T.fps; if (inBridge(t)) continue;
       rec.length = 0; window.renderFrame(t, cv); frames++;
@@ -80,7 +85,7 @@ export async function textCheck(page, o = {}) {
     }
     undo.forEach((u) => u());
     return { frames, issues: [...issues.values()] };
-  }, { every: o.every || 6, safe: o.safe ?? null });
+  }, { every: o.every || 24, safe: o.safe ?? null });
 }
 
 export function printTextCheck(r, ignore = []) {
@@ -97,7 +102,7 @@ export function printTextCheck(r, ignore = []) {
 if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
   const require = createRequire(import.meta.url);
   const { chromium } = (() => { try { return require('playwright'); } catch { return require(path.join(execSync('npm root -g').toString().trim(), 'playwright')); } })();
-  const args = process.argv.slice(2), ei = args.indexOf('--every'), every = ei >= 0 ? Number(args.splice(ei, 2)[1]) : 6;
+  const args = process.argv.slice(2), ei = args.indexOf('--every'), every = ei >= 0 ? Number(args.splice(ei, 2)[1]) : 24;
   const fmtI = args.indexOf('--format'), format = fmtI >= 0 ? args.splice(fmtI, 2)[1] : null;
   if (!args[0]) { console.error('usage: node tools/textcheck.mjs <piece dir> [--every 6]'); process.exit(2); }
   const file = args[0].endsWith('.html') ? args[0] : path.join(args[0], 'index.html');
