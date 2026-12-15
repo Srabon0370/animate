@@ -111,4 +111,6 @@ poll the log, and kill only the PID you started. Never kill by pattern.
   the whole film). A break inside the first scene, a one-scene film, or a splice that will not decode
   falls back to drawing the whole film.
 - Lip sync is word-level visemes, not phoneme-level.
+- On the held frame the camera moves by one affine warp of the drawn frame; set parallax and
+  captions follow that warp on that single frame, not on their own layers.
 - Eight puppet kinds (human, rabbit, fox, bird, mouse, star, turtle, gecko) and seven sets (paper, night, meadow, forest, sky, snow, desert). A new kind or set is code in `lib/scene/`, not only an asset file.

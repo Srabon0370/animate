@@ -81,6 +81,7 @@ function renderFrame(t, canvas, sub) {
   F = ((Math.floor(sub ? t * FPS + 1e-6 : Math.round(t * FPS)) % NFRAMES) + NFRAMES) % NFRAMES;
   B = Math.floor(F / 2);
   TT = (STYLE.ones ? (sub ? F + (t * FPS - Math.floor(t * FPS + 1e-6)) : F) : B * 2) / FPS;
+  CAM_T = sub ? t : F / FPS;   // camera runs on every frame, even when puppets hold on twos
   // the era is picked by the real frame, so a cut on an odd frame (a 16th at 24fps) lands on that frame;
   // on its first frame the new era is drawn at its own start time (motion stays on 2s inside it)
   const s = shotAtFrame(F), e = Math.max(0, eraAt(F / FPS));
@@ -128,4 +129,49 @@ function renderFrame(t, canvas, sub) {
   return s.id;
 }
 window.renderFrame = renderFrame;
+// camera at real frame time: used by the exporter to advance the camera on the held second frame
+function cameraAtTime(t) {
+  const fr = Math.min(NFRAMES - 1, Math.max(0, Math.round(t * FPS)));
+  const s = shotAtFrame(fr);
+  const d = (typeof SAR !== 'undefined' && SAR.beats && SAR.beats[s.era] && SAR.beats[s.era].dir) || { zoom: [1, 1], focus: [0.5, 0.5], pan: [0, 0] };
+  return shotCam(d, Math.max(0, t - s.t0), Math.max(0.05, s.t1 - s.t0));
+}
+window.cameraAtTime = cameraAtTime;
+window.camera24 = typeof shotCam === 'function' && typeof SAR !== 'undefined';
+window.cameraWarp = (t0, t1) => {
+  if (typeof shotCam !== 'function' || typeof SAR === 'undefined') return null;
+  const cv = document.getElementById('c'), g = cv.getContext('2d');
+  const a = cameraAtTime(t0), b = cameraAtTime(t1), z = b.z / a.z;
+  const c0 = [a.fx + a.dx - a.z * a.fx, a.fy + a.dy - a.z * a.fy];
+  const c1 = [b.fx + b.dx - b.z * b.fx, b.fy + b.dy - b.z * b.fy];
+  const tmp = document.createElement('canvas'); tmp.width = cv.width; tmp.height = cv.height;
+  tmp.getContext('2d').drawImage(cv, 0, 0);
+  g.save(); g.setTransform(1, 0, 0, 1, 0, 0);
+  g.fillStyle = (typeof STYLE === 'object' && STYLE.paper) || '#efe5cf'; g.fillRect(0, 0, cv.width, cv.height);
+  g.translate(c1[0], c1[1]); g.scale(z, z); g.translate(-c0[0], -c0[1]);
+  g.imageSmoothingEnabled = true; g.imageSmoothingQuality = 'high';
+  g.drawImage(tmp, 0, 0); g.restore();
+  return { z, dx: c1[0] - c0[0], dy: c1[1] - c0[1] };
+};
+// measured motion facts for the review: camera on every frame, puppets on twos, springs in use
+window.animationReport = () => {
+  if (typeof shotCam !== 'function' || typeof SAR === 'undefined') return null;
+  const frames = TIMELINE.frames, fps = TIMELINE.fps;
+  let moves = 0, prev = cameraAtTime(0);
+  for (let f = 1; f < frames; f++) {
+    const c = cameraAtTime(f / fps);
+    const d = Math.abs(c.dx - prev.dx) + Math.abs(c.dy - prev.dy) + Math.abs(c.z - prev.z) * 1000;
+    if (d > 0.002) moves++;
+    prev = c;
+  }
+  const springAct = new Set(['reach', 'point', 'wave', 'rise', 'fall', 'hug', 'look']);
+  const used = new Set();
+  for (const b of (typeof SAR !== 'undefined' && SAR.beats) || []) if (springAct.has(b.dir && b.dir.action)) used.add(b.dir.action);
+  if (typeof SPRING_USED !== 'undefined') for (const a of SPRING_USED) used.add(a);
+  return {
+    frames, fps, camera24: window.camera24 === true, cameraFrames: frames - 1, cameraMoves: moves,
+    twos: !(STYLE.ones === true), poses: typeof POSE_SAMPLES !== 'undefined' ? POSE_SAMPLES.n : 0,
+    actions: typeof POSE_SAMPLES !== 'undefined' ? Object.keys(POSE_SAMPLES.actions) : [], springs: [...used],
+  };
+};
 window.anchorAt = () => (SPARK_AT ? { x: SPARK_AT[0], y: SPARK_AT[1] } : null);

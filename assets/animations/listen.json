@@ -1,0 +1,19 @@
+{
+  "id": "listen",
+  "created": "2026-12-13",
+  "spring": {
+    "freq": 4,
+    "damp": 0.6
+  },
+  "follow": {
+    "head": 0.3,
+    "ear": 0.04
+  },
+  "notes": "listener nods, leans toward the speaker and reacts",
+  "loop": true,
+  "amp": 1,
+  "tags": [
+    "action",
+    "listen"
+  ]
+}

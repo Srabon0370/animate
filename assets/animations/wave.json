@@ -3,10 +3,15 @@
   "loop": true,
   "speed": 7,
   "amp": 0.3,
-  "notes": "wrist swing",
+  "notes": "spring up, wrist swing, head tilt",
   "created": "2026-12-05",
   "tags": [
     "action",
     "wave"
-  ]
+  ],
+  "spring": {
+    "freq": 8,
+    "damp": 0.5
+  },
+  "overshoot": true
 }

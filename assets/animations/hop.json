@@ -8,5 +8,15 @@
   "tags": [
     "action",
     "hop"
-  ]
+  ],
+  "spring": {
+    "freq": 9,
+    "damp": 0.55
+  },
+  "anticipation": 0.18,
+  "contactSquash": 0.08,
+  "follow": {
+    "ear": 0.16,
+    "tail": 0.2
+  }
 }

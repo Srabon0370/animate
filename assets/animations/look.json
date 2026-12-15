@@ -3,10 +3,15 @@
   "once": true,
   "speed": 1.2,
   "amp": 0.55,
-  "notes": "head turns, eyes lead",
+  "notes": "head turns, eyes lead, ear follows",
   "created": "2026-12-05",
   "tags": [
     "action",
     "look"
-  ]
+  ],
+  "spring": {
+    "freq": 7,
+    "damp": 0.55
+  },
+  "overshoot": true
 }

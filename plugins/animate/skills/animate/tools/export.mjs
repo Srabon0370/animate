@@ -74,7 +74,8 @@ await probe.waitForFunction(() => window.TIMELINE);
 const meta = await probe.evaluate(() => {
   const T = window.TIMELINE;
   return { frames: T.frames, fps: T.fps, width: T.width || 1080, height: T.height || 1080, narration: T.narration || null, gpu: !!T.gpu, aspect: T.aspect || null,
-    twos: !(typeof STYLE === 'object' && STYLE.ones === true), shots: (T.shots || []).map((s) => Math.round(s.t0 * T.fps)) };
+    twos: !(typeof STYLE === 'object' && STYLE.ones === true), camera24: window.camera24 === true,
+    shots: (T.shots || []).map((s) => Math.round(s.t0 * T.fps)) };
 });
 await probe.close();
 if (meta.gpu || flag('gpu')) {
@@ -115,14 +116,23 @@ if (!onlyAudio) {
   // the cut-paper style animates on twos: frame 2k and 2k+1 are the same drawing. Draw one and hold it,
   // except on a shot start that lands on an odd frame: that frame is a real cut and must be drawn.
   const TWOS = meta.twos && meta.fps >= 24 && BLUR === 1;
+  const CAM24 = TWOS && meta.camera24;   // camera moves on the held frame: warp the drawn frame instead of redrawing
   const starts = new Set(meta.shots || []);
-  const drawn = [];
-  for (let i = from; i <= to; i++) if (!TWOS || i % 2 === 0 || starts.has(i) || i === from || i === to) drawn.push(i);
-  const queue = [...drawn];
+  const drawn = [], tasks = [];
+  if (CAM24) {
+    for (let i = from; i <= to;) {
+      if (i % 2 === 0 && i + 1 <= to && !starts.has(i + 1) && i + 1 !== to) { tasks.push([i, i + 1]); drawn.push(i); i += 2; }
+      else { tasks.push([i]); if (i % 2 === 0 || starts.has(i) || i === from || i === to) drawn.push(i); i++; }
+    }
+  } else {
+    for (let i = from; i <= to; i++) if (!TWOS || i % 2 === 0 || starts.has(i) || i === from || i === to) { drawn.push(i); tasks.push([i]); }
+  }
+  const queue = [...tasks];
   const t0 = Date.now(); let done = 0;
+  const TYPE = JPEG ? 'image/jpeg' : 'image/png', QUALITY = JPEG ? 0.95 : 1;
   await Promise.all(pages.map(async (page) => {
     while (queue.length) {
-      const i = queue.shift();
+      const task = queue.shift(), i = task[0];
       const b64 = await page.evaluate(([fi, n, type, quality]) => {
         const cv = document.getElementById('c'), fps = window.TIMELINE.fps;
         if (n <= 1) { window.renderFrame(fi / fps); return cv.toDataURL(type, quality).split(',')[1]; }
@@ -131,9 +141,19 @@ if (!onlyAudio) {
         for (let j = 0; j < n; j++) { window.renderFrame((fi + (j / n) * 0.5) / fps, cv, true); const d = g.getImageData(0, 0, cv.width, cv.height).data; for (let k = 0; k < d.length; k++) acc[k] += d[k]; }
         const out = g.createImageData(cv.width, cv.height); for (let k = 0; k < acc.length; k++) out.data[k] = Math.round(acc[k] / n);
         g.putImageData(out, 0, 0); return cv.toDataURL(type, quality).split(',')[1];
-      }, [i, BLUR, JPEG ? 'image/jpeg' : 'image/png', JPEG ? 0.95 : 1]);
+      }, [i, BLUR, TYPE, QUALITY]);
       fs.writeFileSync(path.join(FR, `f${String(i).padStart(4, '0')}.${EXT}`), Buffer.from(b64, 'base64'));
-      if (++done % 24 === 0) console.log(`  ${done}/${to - from + 1} frames  ${((Date.now() - t0) / done).toFixed(0)}ms/frame`);
+      done++;
+      if (task[1] != null) {
+        const j = task[1];
+        const b64o = await page.evaluate(([ta, tb, type, quality]) => {
+          window.cameraWarp(ta, tb);
+          return document.getElementById('c').toDataURL(type, quality).split(',')[1];
+        }, [i / meta.fps, j / meta.fps, TYPE, QUALITY]);
+        fs.writeFileSync(path.join(FR, `f${String(j).padStart(4, '0')}.${EXT}`), Buffer.from(b64o, 'base64'));
+        done++;
+      }
+      if (done % 24 < 2) console.log(`  ${done}/${to - from + 1} frames  ${((Date.now() - t0) / done).toFixed(0)}ms/frame`);
     }
   }));
   if (TWOS) {
@@ -146,7 +166,7 @@ if (!onlyAudio) {
       if (src && fs.existsSync(src)) fs.copyFileSync(src, dst);
     }
   }
-  console.log(`frames ${from}..${to} written in ${((Date.now() - t0) / 1000).toFixed(1)}s` + (TWOS ? ` (${drawn.length} drawn, ${to - from + 1 - drawn.length} held on 2s)` : ''));
+  console.log(`frames ${from}..${to} written in ${((Date.now() - t0) / 1000).toFixed(1)}s` + (TWOS ? ` (${drawn.length} drawn, ${to - from + 1 - drawn.length} held on 2s${CAM24 ? ', camera on every frame' : ''})` : ''));
 }
 
 const wavPath = path.join(RENDERS, 'audio.wav');

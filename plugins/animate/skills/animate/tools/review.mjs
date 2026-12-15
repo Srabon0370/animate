@@ -92,6 +92,7 @@ const info = await page.evaluate(() => {
   };
 });
 const TXT = await textCheck(page, { safe: info.T.height > info.T.width ? info.T.safe || PIECE.review?.safe || { top: 240, bottom: 420, right: 140 } : null, every: FAST ? 72 : 24 });
+const ANIM = await page.evaluate(() => (typeof window.animationReport === 'function' ? window.animationReport() : null));
 await browser.close();
 const { T } = info;
 // another format than the main one: its own render and review folder
@@ -172,6 +173,18 @@ T.cuts.forEach((c, i) => {
 });
 console.log(`all cuts on grid within 1 frame: ${allPass ? 'PASS' : 'FAIL'}`);
 if (T.morphs?.length) { const ok = T.morphs.every((m) => Math.abs((m - OFF) / E8 - Math.round((m - OFF) / E8)) * E8 * T.fps <= 0.5 + 1e-6); console.log(`MORPHS: ${T.morphs.length} shape-morph bridges at ${T.morphs.join(', ')}s, ${ok ? 'all' : 'NOT all'} centred on the 8th grid: ${ok ? 'PASS' : 'FAIL'}`); }
+
+// ---- animation: camera on every frame, puppets held on twos, springs in use
+if (ANIM) {
+  const odd = [];
+  for (let f = 1; f < nFrames; f += 2) if (info.shotOf[f] === info.shotOf[f - 1]) odd.push(diff[f]);
+  const holdMotion = avg(odd);
+  const camOk = ANIM.camera24 && ANIM.cameraMoves >= Math.ceil(ANIM.cameraFrames * 0.8);
+  const twosOk = ANIM.twos && holdMotion > 0.01;
+  const springOk = ANIM.poses === 0 || ANIM.springs.length > 0;
+  console.log(`\nANIMATION: camera moves on ${ANIM.cameraMoves}/${ANIM.cameraFrames} frames at ${ANIM.fps} fps; held pairs move ${holdMotion.toFixed(2)}/255 from camera only; springs: ${ANIM.springs.join(', ') || 'none'}; poses sampled ${ANIM.poses}`);
+  console.log(`animation: ${camOk && twosOk && springOk ? 'PASS' : 'FAIL'} (camera 24 fps, puppets on 2s, ${ANIM.poses ? 'springs active' : 'no cast'})`);
+}
 
 // ---- pacing
 const loopT = T.loop || T.frames / T.fps;

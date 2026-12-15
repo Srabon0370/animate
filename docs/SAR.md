@@ -100,12 +100,13 @@ requested seconds side by side, so composition and continuity can be inspected b
 7. **Build + text-check** — `tools/build.mjs` inlines everything into one `index.html`;
    `tools/textcheck.mjs` traces every string on screen. Caption overflow shrinks the captions and
    rebuilds (up to two retries) before any frame is rendered.
-8. **Render** — Playwright draws each unique frame on twos (the style's own step), captures JPEG
-   q95, holds the second frame of each pair, lays the voice under the generated score, mixes to
-   -14 LUFS and encodes one libx264 CRF 24 `veryfast` file (about 3.5× faster than the old PNG +
-   `slow` path). `--draft` renders 540p at 12 fps with voice only, no checks.
+8. **Render** — Playwright draws puppets on twos (the style's own step), captures JPEG q95, warps
+   the held second frame to the 24 fps camera position, lays the voice under the generated score,
+   mixes to -14 LUFS and encodes one libx264 CRF 24 `veryfast` file. `--draft` renders 540p at
+   12 fps with voice only, no checks.
 9. **Review** (`tools/review.mjs`) — cuts on the 8th grid, story arc, dead beats, caption coverage,
-   narration density, loudness. All checks run; contact sheets are skipped unless `--full-review`.
+   narration density, loudness, and the animation check (camera at 24 fps, puppets on 2s, springs
+   active). All checks run; contact sheets are skipped unless `--full-review`.
 10. **QC** (`lib/qc.mjs`) — measures the encoded file and checks the story data (see below). It runs
     beside the review. A defect that a clean re-encode can fix is fixed once, automatically, then
     re-measured.
