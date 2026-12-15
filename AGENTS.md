@@ -62,6 +62,7 @@ On a machine without root:
 npm install
 npx playwright install chromium
 python3 scripts/sar-browser-deps.py
+python3 scripts/sar-piper.py            # optional offline Piper voices for fallback
 ```
 
 `lib/render.mjs` points the toolchain at `~/.local/sar-bin` (static ffmpeg) and
@@ -110,7 +111,10 @@ poll the log, and kill only the PID you started. Never kill by pattern.
   the head read from the delivered file (measured: 145 of 336 frames, 100.9–153.6 s against 198.4 s for
   the whole film). A break inside the first scene, a one-scene film, or a splice that will not decode
   falls back to drawing the whole film.
-- Lip sync is word-level visemes, not phoneme-level.
+- Lip sync is phoneme-level visemes: voice.json words carry visemes from local espeak-ng
+  (`scripts/sar-phonemes.py`, installed with Piper) or a built-in rule phonemizer when espeak is
+  absent. It drives mouth shapes from those phonemes; it is not audio waveform lip sync, and the
+  viseme timing inside a word is spread evenly because espeak gives no per-phoneme timestamps.
 - On the held frame the camera moves by one affine warp of the drawn frame; set parallax and
   captions follow that warp on that single frame, not on their own layers.
 - Eight puppet kinds (human, rabbit, fox, bird, mouse, star, turtle, gecko) and seven sets (paper, night, meadow, forest, sky, snow, desert). A new kind or set is code in `lib/scene/`, not only an asset file.

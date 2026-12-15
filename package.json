@@ -12,7 +12,8 @@
     "sar": "node bin/sar.mjs",
     "check": "node bin/sar.mjs --check samples/fox-and-star.txt",
     "assets": "node bin/sar.mjs assets",
-    "setup": "python3 scripts/sar-browser-deps.py"
+    "setup": "python3 scripts/sar-browser-deps.py",
+    "piper": "python3 scripts/sar-piper.py"
   },
   "dependencies": {
     "msedge-tts": "^2.1.1"

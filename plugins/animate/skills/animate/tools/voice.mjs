@@ -54,7 +54,7 @@ for (const [i, L] of S.lines.entries()) {
     if (!scratch(L.text, file)) { console.error('scratch voice failed for', id); process.exit(1); }
   }
   const pcm = decode(file), dur = pcm.length / 2 / SR;
-  lines.push({ id, text: L.text, t0: +t.toFixed(3), t1: +(t + dur).toFixed(3), take: path.relative(ROOT, file).replace(/\\/g, '/') });
+  lines.push({ id, text: L.text, t0: +t.toFixed(3), t1: +(t + dur).toFixed(3), take: path.relative(ROOT, file).replace(/\\/g, '/'), voice: L.voice || null, speaker: L.speaker || null, engine: L.engine || null });
   parts.push([Math.round(t * SR), pcm]);
   t += dur + (L.after ?? 0.35);
 }
@@ -102,7 +102,7 @@ for (const L of lines) {
     i = j - 1;
   }
 }
-const voice = { duration: +total.toFixed(3), lead, tail, lines };
+const voice = { duration: +total.toFixed(3), lead, tail, narrator: S.voice || null, tts: S.tts || null, lines };
 fs.writeFileSync(path.join(ROOT, 'voice.json'), JSON.stringify(voice, null, 1));
 console.log(`voice: ${lines.length} lines, ${totalWords} words, ${total.toFixed(2)}s (lead ${lead}s, tail ${tail}s); word times ${heard ? `${matched}/${totalWords} heard, the rest filled in` : 'estimated'}`);
 for (const L of lines) console.log(`  ${L.id.padEnd(10)} ${L.t0.toFixed(2)}-${L.t1.toFixed(2)}s  ${(L.words.length / (L.t1 - L.t0)).toFixed(2)} w/s  ${L.take}  "${L.text}"`);

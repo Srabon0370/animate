@@ -19,6 +19,7 @@ SAR -H -V story.txt    # both orientations from one narrator
 npm install
 npx playwright install chromium          # the tools draw with a headless browser
 python3 scripts/sar-browser-deps.py      # no-root VM: fonts, fontconfig, static ffmpeg in ~/.local
+python3 scripts/sar-piper.py             # optional offline Piper voices in ~/.local/share/sar
 ```
 
 On a normal desktop with ffmpeg, fontconfig and a handwriting font installed, the Python step is not
@@ -92,9 +93,13 @@ requested seconds side by side, so composition and continuity can be inspected b
    screen side for each character, and a camera focal point, zoom and pan that favour the speaker.
    Overridable with `--plan-file`.
 4. **Narrate** (`lib/narrate.mjs`) — one Edge neural take per line in the speaker's own voice, bent by
-   the emotion and the line's job. Takes are cached by voice/rate/pitch/text.
+   the emotion and the line's job. No two speaking characters share a voice. If Edge fails, or when
+   `--tts piper` is passed, the line is synthesized by a local Piper voice (Edge voice mapped to a
+   local model, rate preserved). Takes are cached by engine/voice/rate/pitch/text.
 5. **Time the film** (`tools/voice.mjs`, via `lib/render.mjs makeVoice`) — lays the takes out on one
    timeline with air between lines and writes `voice.json` **with each word's start and end**.
+   `lib/phonemes.mjs` then adds a viseme sequence (`ph`) to every word, using local espeak-ng when
+   Piper is installed and a built-in rule phonemizer otherwise.
 6. **Compose** (`lib/compose.mjs`) — writes the piece: `src/head.html` (timeline), `src/scenes.js`
    (beats + the whole scene runtime), `src/score.js`, `piece.json`, `storyboard.json`.
 7. **Build + text-check** — `tools/build.mjs` inlines everything into one `index.html`;
@@ -201,8 +206,15 @@ paper rain over the shot and adds a soft rain band under the voice.
   cap is synthesized again at a slower rate (short lines get more margin), so no line is rushed.
   Takes are cached per line.
 - **Lip sync** — `voice.json` carries word times from faster-whisper when it is installed, otherwise
-  from a letter-based estimate. The mouth reads the same word times the picture cuts against, so lip
-  sync survives a re-take.
+  from a letter-based estimate, and a phoneme/viseme sequence per word. The speaker's mouth follows
+  those visemes inside the word (M/B/P close, F/V teeth, rounded O/U/W, wide A/E/I); listeners keep
+  their mouth closed and react with face and body. Other characters do not move their lips to the
+  narrator. Lip sync survives a re-take because the picture reads the same `voice.json`.
+- **Offline fallback** — `--tts auto` tries Edge first and falls back to a local Piper voice per line
+  when Edge fails; `--tts piper` stays fully offline. `scripts/sar-piper.py` installs `piper-tts` in
+  a user venv and downloads six English voices (`en_US-amy-medium`, `en_US-lessac-medium`,
+  `en_US-ryan-high`, `en_US-joe-medium`, `en_GB-alan-medium`, `en_GB-alba-medium`). Edge voices map
+  to local models; a missing model falls back to another installed one.
 - **Music** — synthesized in `lib/compose.mjs`: a pad under the journey, a pluck on the cuts, a real
   silence before the payoff, the loudest hit on the last line, a held chord after it.
 - **Foley and ambience** — a paper swish on every cut, a rustle under paper lines, footsteps under
@@ -284,6 +296,8 @@ scale — not with a guess based on the character's name.
 | story | every line has a caption, every speaker is in the cast, on-screen ids resolve, someone is on screen, shot variety and longest run of one shot, every set has an environment |
 | assets | every character and environment file exists, every prop resolves |
 | lip sync | every dialogue line has word times covering its spoken span |
+| dialogue voices | every speaking character keeps one voice; no two speakers share a voice; warns if a speaker matches the narrator |
+| phonemes | every dialogue line's words carry viseme data, with the source (espeak or rules) reported |
 | cut lead | each cut opens before its line (0.05–0.80 s) |
 | audio fit | no spoken word runs past its own shot into the next picture |
 | set agreement | every shot is in the place its line names (catches a `--plan-file` mismatch) |
@@ -333,8 +347,8 @@ pieces/<name>/
   storyboard.png                one frame per beat with its note
   renders/captions.srt          sidecar captions for a player (same words, same times)
   renders/captions.vtt          the same captions as WebVTT
-  voice/                        one mp3 per line
-  voice.json                    the timeline, with every word's start and end
+  voice/                        one take per line (mp3 from Edge, wav from Piper)
+  voice.json                    the timeline, with every word's start/end and phoneme visemes
   index.html                    the built piece (regenerated; do not hand-edit)
 ```
 
@@ -364,6 +378,8 @@ SAR share pieces/<name>        # re-upload an existing render
 --name <slug>        piece folder
 --workers <n>        parallel render pages (default 4)
 --cap-scale <n>      multiply caption size
+--voice <name>       narrator: andrew (default), brian, ryan, william, or an Edge ShortName
+--tts <mode>         auto (Edge, local Piper fallback; default), edge (online only), or piper (offline)
 --draft              fast look: 540p, 12 fps, voice only, no QC/review/storyboard
 --encode <preset>    libx264 preset (default veryfast; slow, medium, fast, superfast, ultrafast)
 --png                keep PNG frames (default: JPEG q95, about 2x faster to capture)
@@ -740,7 +756,8 @@ left broken.
 | `ffmpeg: command not found` | install ffmpeg, or run the Python setup which puts a static build in `~/.local/sar-bin`; `lib/render.mjs` adds it to `PATH`. |
 | `Cannot find module 'playwright'` | dependencies were removed (a fresh clone or a recycled VM). Run `npm ci` and `npx playwright install chromium` again. |
 | all captions measure 0 px after a VM restart | the font sysroot is gone with the old home. Run `python3 scripts/sar-browser-deps.py` once; it is repeatable and skips what exists. |
-| narrator skipped / one take failed | the free Edge endpoint is flaky; retries are built in and a character take falls back to the narrator. The film still renders (silent only if every take fails). Re-run; takes are cached. |
+| narrator skipped / one take failed | the free Edge endpoint is flaky; retries are built in. With Piper installed (`python3 scripts/sar-piper.py`) a failed line falls back to a local Piper voice; without it, a character take falls back to the narrator and the film still renders (silent only if every take fails). Re-run; takes are cached. |
+| offline render needed | install the local voices once with `python3 scripts/sar-piper.py`, then run with `--tts piper`. `--tts auto` already falls back to them per line. |
 | a render takes longer than the shell allows | it is CPU-only. Render one orientation at a time, lower `--workers` on a small machine, and run it detached with the log in a file, then poll the log. |
 | captions overflow | `--check` shows density; split the line. The build also shrinks captions and retries automatically. |
 | a line sounds rushed | the narrator measures every take and re-reads a fast line slower by itself. If it still feels fast, shorten the line: the review flags any line above 3.5 words/s. |
@@ -770,8 +787,9 @@ left broken.
 - Music and sound design are synthesized in code; there is no licensed track or sample library.
 - `tools/build.mjs` forbids `data:` URIs and http(s) URLs inside the piece, so fonts must be installed
   locally, never linked.
-- Lip sync is word-level visemes, not phoneme-level. It reads well at 24 fps; it is not frame-accurate
-  mouth shapes for every consonant.
+- Lip sync is phoneme-level visemes from espeak-ng (or the rule fallback): mouth shapes follow
+  phonemes, not the audio waveform. Per-phoneme duration is spread evenly inside each word because
+  espeak gives no timestamps. Piper uses its model's native pitch and cannot apply Edge's Hz offset.
 - The emotional arc is a deterministic reading of keywords, emotion and verbs. It is predictable and
   overrideable (`--plan-file`), but it is not a language model: irony, subtext and a deliberately
   flat line are not understood.

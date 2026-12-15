@@ -60,9 +60,10 @@ options
   --cap-scale <n>    multiply caption size (auto-shrinks on text overflow)
   --encode <preset>  libx264 preset: veryfast (default), superfast, fast, medium, slow, ultrafast
   --voice <name>     narrator: andrew (default), brian, ryan, william, or an Edge voice ShortName
+  --tts <mode>       auto (Edge with local Piper fallback), edge (online only), or piper (offline)
   --no-voice         render silent (the score alone)`;
 
-const VALUED = new Set(['format', 'style', 'bpm', 'name', 'workers', 'cap-scale', 'voice', 'stills', 'kind', 'repair', 'plan-file', 'encode']);
+const VALUED = new Set(['format', 'style', 'bpm', 'name', 'workers', 'cap-scale', 'voice', 'tts', 'stills', 'kind', 'repair', 'plan-file', 'encode']);
 
 // a script may declare its own shape: "format: wide" / "format: 16:9" / "format: vertical"
 function normalizeFormat(f) {
@@ -368,8 +369,10 @@ async function main() {
   const charBundle = bundle({ story, piece: slug });
   const dir = path.join(ROOT, 'pieces', slug);
   const voiceName = opt('voice', parsed.meta.voice || 'andrew');
+  const ttsMode = String(opt('tts', process.env.SAR_TTS || 'auto')).toLowerCase();
+  if (!['auto', 'edge', 'piper'].includes(ttsMode)) throw new Error(`unknown --tts mode "${ttsMode}" (use auto, edge or piper)`);
   const voiceOn = !has('no-voice');
-  const voiceWord = voiceOn ? `voice:${voiceName}` : 'silent';
+  const voiceWord = voiceOn ? `voice:${voiceName}:${ttsMode}` : 'silent';
 
   const requested = [...(has('vertical') ? ['9:16'] : []), ...(has('horizontal') ? ['16:9'] : []), ...(options.has('format') ? [opt('format')] : [])];
   const declared = normalizeFormat(parsed.meta.format);
@@ -460,12 +463,14 @@ async function main() {
     const tNarrate = Date.now();
     try {
       fs.mkdirSync(dir, { recursive: true });
-      const n = await narrate({ dir, beats: story.lines, cast: story.cast, voice: voiceName, force: has('fresh') });
+      const n = await narrate({ dir, beats: story.lines, cast: story.cast, voice: voiceName, tts: ttsMode, force: has('fresh') });
       const kept = n.keptBase ? `, ${n.keptBase} line${n.keptBase === 1 ? '' : 's'} kept at base pace (too dense to quicken)` : '';
-      log(n.cached ? `narrator: ${n.voice}, takes reused${kept}` : `narrator: ${n.voice}, ${n.synthesized} new take${n.synthesized === 1 ? '' : 's'}${kept}`);
+      const piperInfo = n.piper ? `, ${n.piper} line${n.piper === 1 ? '' : 's'} on local Piper${n.offlineFallback ? ` (${n.offlineFallback} fallback)` : ''}` : '';
+      log(n.cached ? `narrator: ${n.voice}, takes reused${kept}${piperInfo}` : `narrator: ${n.voice}, ${n.synthesized} new take${n.synthesized === 1 ? '' : 's'}${kept}${piperInfo}`);
       const v = makeVoice(dir);
       voice = { lines: v.lines, duration: v.duration };
-      log(`voice: ${v.lines.length} lines, ${v.duration.toFixed(2)}s`);
+      const phInfo = v.phonemes ? `, phoneme lip-sync ${v.phonemes.words}/${v.phonemes.total} words (${v.phonemes.source})` : '';
+      log(`voice: ${v.lines.length} lines, ${v.duration.toFixed(2)}s${phInfo}`);
     } catch (e) {
       narrationFailed = true;
       log(`narrator skipped: ${e.message} — rendering silent`);
