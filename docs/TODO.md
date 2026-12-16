@@ -15,9 +15,11 @@ The completion bar was met with a fresh render, not a claim:
   fox, Mira the girl, Pip the turtle), 6 scenes.
 - `pieces/lantern-steps/renders/share-1920x1080.mp4` and `share-1080x1920.mp4`: 64.2917 s, 1543
   frames, H.264 High@4.0 limited-range `yuv420p` BT.709 + AAC-LC 48 kHz stereo, faststart; review
-  PASS, QC 30/30 with 0 warnings, both played to `ended` in headless Chromium; 25,011,282 and
-  24,741,146 bytes after the encoder fix. Chromium 159 with the Pixel 7 phone profile played both
-  files to `ended` over HTTP Range, normal and 4 Mbps / 80 ms, with 0 stalls and 0 waits.
+  PASS, QC 30/30 with 0 warnings, both played to `ended` in headless Chromium. The delivered files
+  are the repaired outputs of a real scene-4 repair/splice run (`--repair 4`, 372.8 s): 25,584,638
+  and 27,111,048 bytes. Chromium 159 with the Pixel 7 phone profile played the repaired files to
+  `ended` over HTTP Range with a 32 s seek, 0 stalls, 0 waits, no MediaError and a successful
+  resume; earlier full re-renders also passed at 4 Mbps / 80 ms with 0 stalls and 0 waits.
 - `renders/result.json` and `--json` return the compact result; `--json-full` keeps the old full
   payload. `SAR doctor` reports real dependency checks with fixes; `SAR new` scaffolds a valid
   project. Selftest plans all 11 sample scripts and runs the real Phase 3 checks.
@@ -33,7 +35,8 @@ Optional future work (not required by the mission completion bar):
 - **Art:** add new puppet kinds or sets in `lib/scene/` (data-only changes cover palette, props,
   layers, voices and asset records).
 - **Playback matrix:** `docs/PLAYBACK.md` covers the encoder fix (full-range `yuvj420p` -> limited
-  `yuv420p`), the phone-profile Chromium tests (Pixel 7, HTTP Range, 4 Mbps) and the limits.
+  `yuv420p`), the phone-profile Chromium tests (Pixel 7, HTTP Range, 4 Mbps, and a 32 s seek on the
+  repaired scene-4 outputs), the repair ffprobe fields and the limits.
   Physical phones, iOS Safari and Gecko H.264 were not executable in this VM (no phone attached;
   WebKit host libraries missing and root disabled; Playwright Firefox lacks an H.264 decoder here).
   Run the device checklist in `docs/PLAYBACK.md` on real hardware before a broad release. A

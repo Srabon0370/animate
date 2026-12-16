@@ -39,16 +39,17 @@ hardware check is still required before claiming universal phone support.
 
 ## Files tested and compatibility flags
 
-Current files after the encoder fix (see below):
+Current files after the encoder fix and the scene-4 repair pass (see below):
 
 | file | bytes | sha256 | video | audio |
 |---|---:|---|---|---|
-| `pieces/lantern-steps/renders/share-1920x1080.mp4` | 25,011,282 | `5b11f7eb03b50f9a3f80a2f7074420d894700c59feb41f98bd9526f4e39ee7cd` | H.264 High@4.0 (`avc1`), 1920×1080, 24 fps, 1543 frames, 8-bit `yuv420p`, limited range (`tv`), BT.709 primaries/transfer/matrix | AAC-LC 48 kHz stereo ~192 kbps |
-| `pieces/lantern-steps/renders/share-1080x1920.mp4` | 24,741,146 | `c613eabd4c810c9a41c174f2d391a7baa8145735887b4fd8f3aac8d7639475f5` | H.264 High@4.0 (`avc1`), 1080×1920, 24 fps, 1543 frames, 8-bit `yuv420p`, limited range (`tv`), BT.709 primaries/transfer/matrix | AAC-LC 48 kHz stereo ~192 kbps |
+| `pieces/lantern-steps/renders/share-1920x1080.mp4` (= `repair-1920x1080.mp4`) | 25,584,638 | `52d7c98a2721c76201a3499144b29195e1d0b18bfe3f6c2963165db451cd02cc` | H.264 High@4.0 (`avc1`), 1920×1080, 24 fps, 1543 frames, 8-bit `yuv420p`, limited range (`tv`), BT.709 primaries/transfer/matrix | AAC-LC 48 kHz stereo ~192 kbps |
+| `pieces/lantern-steps/renders/share-1080x1920.mp4` (= `repair-1080x1920.mp4`) | 27,111,048 | `a213e3c0f7d8d82abed4228f68352e715403ca2cafd29c35500dca39b4fb7a98` | H.264 High@4.0 (`avc1`), 1080×1920, 24 fps, 1543 frames, 8-bit `yuv420p`, limited range (`tv`), BT.709 primaries/transfer/matrix | AAC-LC 48 kHz stereo ~192 kbps |
 
-Both files: `ftyp` at 0, `moov` at 32, `media data` (`mdat`) after it — faststart is on. MP4 brand
+Both files: `ftyp` at 0, `moov` at 32, `media data` (`mdat`) after it — faststart is on
+(16:9: `free@45960 mdat@45968`; 9:16: `free@45968 mdat@45976`). MP4 brand
 `isom` / `iso2` / `avc1` / `mp41`. No rotation metadata; the portrait film is a true 1080×1920
-stream. Average video bitrate ~3.1 Mbps.
+stream. Duration 64.291667 s, 24/1 fps, 1543 video frames. Average video bitrate ~3.2 Mbps.
 
 Phone-relevant facts:
 
@@ -86,7 +87,9 @@ streamed with zero stalls and zero rebuffer waits in both orientations. `canPlay
 returned `maybe` as usual.
 
 iPhone 13 profile probes in Chromium (not Safari engine) also resolved `play()`, reached
-`readyState 4` and matched the intrinsic 1920×1080 and 1080×1920 sizes.
+`readyState 4` and matched the intrinsic 1920×1080 and 1080×1920 sizes. Those no-seek runs used
+the encoder-fixed full re-render files before the scene-repair pass (hashes `5b11f7eb…e7cd` and
+`c613eabd…75f5`); the current repaired pair was tested with the seek command below.
 
 The playback run saved mid-frame screenshots in
 `pieces/lantern-steps/renders/playback-phone/`; the inspected frames show complete captions and
@@ -123,6 +126,86 @@ voice timeline 64.27 s). The rerender took **603.3 s** wall with 6 workers:
 Both passed text check (0 cut-off/overlap), review PASS, QC **30/30** with 0 warnings and played to
 `ended` in QC headless Chromium. New files are ~6–8% smaller. The poster and storyboard were viewed
 again; colors and captions remain correct.
+
+## Repair-path verification (scene 4, both orientations)
+
+The encoder fix was also exercised through the real scene-repair/splice path, not only the full
+renderer. Scene 4 (`desert`, frames 1008..1121, 4.75 s) of `lantern-steps` was forced to re-render
+in both orientations from the cached piece:
+
+```bash
+node bin/sar.mjs -H -V --repair 4 --no-publish --workers 6 \
+  --name lantern-steps samples/lantern-steps.txt
+```
+
+The repair run took **372.8 s**. Each orientation drew 114 frames, encoded the 4.75 s segment with
+the phone flags in `lib/repair.mjs`, and spliced it into the delivered film:
+
+| format | scene frames | frame draw | segment encode | splice | QC | review | output |
+|---|---:|---:|---:|---:|---|---|---|
+| 9:16 | 1008..1121 | 20.6 s | 6.9 s | 53.5 s | PASS 30/30, 0 warnings | PASS | `repair-1080x1920.mp4` = `share-1080x1920.mp4` |
+| 16:9 | 1008..1121 | 15.2 s | 5.9 s | 53.0 s | PASS 30/30, 0 warnings | PASS | `repair-1920x1080.mp4` = `share-1920x1080.mp4` |
+
+Both QC files record `repaired: "scene 4 (desert) frames 1008..1121"`; `result.json` records
+`cached: false`, `qcFix: "scenes re-rendered: 4"` and `review: "PASS"` for both formats.
+`repair-*.mp4` and `share-*.mp4` are byte-identical (same sha256 in the table above), so the
+delivered files are the repaired outputs. The full re-render files they replaced had sha256
+`5b11f7eb…e7cd` (16:9) and `c613eabd…75f5` (9:16).
+
+A bug was found and fixed while exercising this path: `index.html` bakes in only the format it was
+last composed for (`const FORMATS = { '<format>': [W, H] }`), so a cached `--repair 4` on 9:16
+rendered 16:9 frames into the wrong folder and failed with "no frame 1008 ... did the range render
+fail?". `bin/sar.mjs` now calls `compose` + `build` for the requested orientation before drawing
+the repair frames, so `--repair <n>` works on either orientation from cache. The repair branch
+also clears `entry.cached` after a splice so `result.json` does not report a repaired film as
+cached.
+
+Observed `ffprobe` on the repaired files:
+
+```text
+repair-1920x1080.mp4
+  video: h264, High, level 40, avc1, 1920x1080, yuv420p, color_range=tv,
+         color_space=bt709, color_transfer=bt709, color_primaries=bt709, 24/1, 1543 frames
+  audio: aac, LC, 48000 Hz, 2 channels, stereo, ~192 kbps
+  atoms: ftyp@0 moov@32 free@45960 mdat@45968   (faststart)
+  format: duration=64.291667, size=25584638
+
+repair-1080x1920.mp4
+  video: h264, High, level 40, avc1, 1080x1920, yuv420p, color_range=tv,
+         color_space=bt709, color_transfer=bt709, color_primaries=bt709, 24/1, 1543 frames
+  audio: aac, LC, 48000 Hz, 2 channels, stereo, ~192 kbps
+  atoms: ftyp@0 moov@32 free@45968 mdat@45976   (faststart)
+  format: duration=64.291667, size=27111048
+```
+
+Pixel 7 mobile-profile playback over local HTTP with Range support and a mid-file seek:
+
+```bash
+node scripts/sar-playback.mjs --full --browser chromium --device "Pixel 7" \
+  --http --seek 32 --shots pieces/lantern-steps/renders/playback-repaired \
+  pieces/lantern-steps/renders/repair-1920x1080.mp4 \
+  pieces/lantern-steps/renders/repair-1080x1920.mp4
+```
+
+| repaired file | ended | final time | MediaError | stalls / waits | HTTP requests / Range / HEAD | seek 32 s: landed / resumed | seek events / waiting after seek | result |
+|---|---|---:|---|---:|---|---|---|
+| `repair-1920x1080.mp4` | yes | 64.291667 s | none | 0 / 0 | 3 / 2 / 0 | 32.002 s / 32.892 s | 1 seeking, 1 seeked / 0 | `ok: true`, exit 0 |
+| `repair-1080x1920.mp4` | yes | 64.291667 s | none | 0 / 0 | 3 / 2 / 0 | 32.005 s / 32.962 s | 1 seeking, 1 seeked / 0 | `ok: true`, exit 0 |
+
+Both rows also reported `playResolved: true`, `monotonic: true`, `pageErrors: []`,
+`neededClick: false`, `seek.done: true`, `seek.stallsAfterSeek: 0`, `seek.seekMs` 154 ms (16:9)
+and 222 ms (9:16), and `seek.resumeMs` 1085 ms and 1219 ms. The harness pauses, moves
+`currentTime` to 32 s, resumes on `seeked`, and records `waiting`/`stalled` events; no waiting or
+stalled event occurred. The process printed `ALL FILMS PLAYED TO COMPLETION` and exited 0.
+Screenshots are in `pieces/lantern-steps/renders/playback-repaired/`.
+
+Audio/splice note: the audio stream is remuxed with `-c:a copy`. In the repaired files the audio
+stream has 3014 AAC packets / 64.277333 s versus 3015 packets / 64.283333 s before the repair. For
+16:9 the first 3014 AAC packets are bit-identical to the pre-repair file (decoded PCM 0–5 s
+matches exactly, MD5 `2c25e892dcfabfaea4ee99b154e6c790`); the missing tail packet makes the full
+decoded PCM 1,152 bytes (288 stereo samples, about 6 ms) shorter at the very end only. Video stays
+1543 frames / 64.291667 s; QC `audio-fit` passes and playback reaches `ended`, so start and
+mid-film lip sync are preserved, but the last ~6 ms of audio tail is trimmed by the splice.
 
 ## Compatibility limits that remain
 
@@ -183,7 +266,12 @@ accepts:
 --http                                serve from a local Range-enabled HTTP server
 --throttle <kbps>                     Chromium network throttle (e.g. 4000)
 --latency <ms>                        throttle latency (default 80)
+--seek <seconds>                      pause, seek to this time, resume on `seeked`, then finish
 ```
 
-Result JSON gains `browser`, `browserVersion`, `device`, `http`, `httpStats`, `throttleKbps`,
-`neededClick` and `canPlay` fields. Existing fields and exit codes are unchanged.
+With `--seek`, the harness records `seek` fields (`requested`, `before`, `landedAt`, `resumedAt`,
+`done`, `seekingEvents`, `seekedEvents`, `waitingAfterSeek`, `stallsAfterSeek`, `seekMs`,
+`resumeMs`). Result JSON gains `browser`, `browserVersion`, `device`, `http`, `httpStats`,
+`throttleKbps`, `neededClick`, `canPlay` and (when requested) `seek` fields. `ok` now also
+requires `waits === 0` and, when `--seek` is given, a completed seek that lands within 2 s of the
+target and resumes; exit codes are unchanged.

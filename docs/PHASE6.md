@@ -103,8 +103,9 @@ empty or mismatched scene was found.
 ## Defects and repair
 
 No visual or audio defect was found in the fresh film: QC 30/30 with 0 warnings, review PASS, text
-check PASS. Therefore no scene was re-rendered and no repair was needed. The scene-repair path is
-covered by the earlier Phase 2/3 proof; it was not triggered here.
+check PASS. Therefore no scene was re-rendered automatically during the fresh render. The
+scene-repair path was later exercised deliberately on scene 4 (`--repair 4`) in both orientations;
+see [`PLAYBACK.md`](PLAYBACK.md).
 
 One Phase 5 tooling defect was found and fixed during verification, before the final selftest:
 `--json-full` was not treated as JSON mode, so progress lines mixed into stdout. `bin/sar.mjs` now
@@ -113,10 +114,15 @@ single JSON object with the full keys (`plan`, `cast`, `scenes`, `formats`, `tim
 CLI-only fix and did not change the rendered picture or invalidate the cache.
 
 After the first fresh pair, cached `--json` and `--json-full` checks returned the compact and full
-objects (195 ms and 248 ms). The encoder fix then re-rendered both films; `renders/result.json` and
-`renders/run.json` now hold that fresh 603.3 s run (`cached: false`, `tookMs: 603302` for the pair,
-9:16 311,418 ms and 16:9 288,220 ms in `formats`). The media files, sizes and hashes in
-`result.json` match the files in the table above.
+objects (195 ms and 248 ms). The encoder fix then re-rendered both films in 603.3 s with voice
+takes reused (9:16 311.4 s, 16:9 288.2 s; bytes/hashes in the table above). A later real
+repair/splice test (`--repair 4`, 372.8 s) re-rendered scene 4 in both orientations and replaced
+the delivered files with repaired outputs: 25,584,638 bytes (16:9,
+`52d7c98a2721c76201a3499144b29195e1d0b18bfe3f6c2963165db451cd02cc`) and 27,111,048 bytes (9:16,
+`a213e3c0f7d8d82abed4228f68352e715403ca2cafd29c35500dca39b4fb7a98`), both QC 30/30 and review
+PASS. `renders/result.json` and `renders/run.json` now hold that repair run (`cached: false`,
+`tookMs: 372827`); the table above records the earlier fresh re-render. See
+[`PLAYBACK.md`](PLAYBACK.md) for the repaired ffprobe fields and Pixel 7 HTTP Range seek results.
 
 ## Honest limitations
 

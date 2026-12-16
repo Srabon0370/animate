@@ -686,11 +686,13 @@ node bin/sar.mjs -H -V --no-publish --fresh --workers 6 \
 
 | format | duration | frames | bytes | sha256 | review | QC |
 |---|---|---|---|---|---|---|
-| 16:9 — 1920×1080 | 64.2917 s | 1543 | 25,011,282 | `5b11f7eb…e7cd` | PASS | PASS 30/30 |
-| 9:16 — 1080×1920 | 64.2917 s | 1543 | 24,741,146 | `c613eabd…75f5` | PASS | PASS 30/30 |
+| 16:9 — 1920×1080 | 64.2917 s | 1543 | 25,584,638 | `52d7c98a…02cc` | PASS | PASS 30/30 |
+| 9:16 — 1080×1920 | 64.2917 s | 1543 | 27,111,048 | `a213e3c0…7a98` | PASS | PASS 30/30 |
 
-These are the current files after the encoder-compatibility fix (limited-range `yuv420p`, BT.709,
-High@4.0, AAC-LC 48 kHz stereo, faststart). The first fresh pair took 773.5 s; after the encoder
+These are the current files after the encoder-compatibility fix and the scene-4 repair/splice
+verification (limited-range `yuv420p`, BT.709, High@4.0, AAC-LC 48 kHz stereo, faststart; see
+[`PLAYBACK.md`](PLAYBACK.md) for the repaired ffprobe fields and Pixel 7 seek results). The first
+fresh pair took 773.5 s; after the encoder
 change the pair took 603.3 s with voice takes reused (9:16 311.4 s, 16:9 288.2 s) and 6 workers.
 Voice 64.27 s, 161/161
 words with espeak visemes; 3 speakers + narrator on four distinct local Piper models
@@ -856,8 +858,9 @@ left broken.
   took 43 s, against ~150 s for the whole film). A scene that needs new art, a different shot or a
   better performance is reported by QC/review, not re-authored.
 - A bare `--repair` composes that format again only when a fix is needed, so it works on any cached
-  piece. `--repair <n[,n]>` (scene splice) still needs the piece composed for that orientation: it
-  works when that format was the last one composed, otherwise pass `--fresh`.
+  piece. `--repair <n[,n]>` (scene splice) now rebuilds the page for the requested orientation
+  before drawing frames, so either orientation can be repaired from cache (verified on
+  `lantern-steps` scene 4 in both orientations; see [`PLAYBACK.md`](PLAYBACK.md)).
 - The narrator is a free, unofficial Edge endpoint. It can change or block; SAR then warns and can
   render silent (`--no-voice`).
 - Music and sound design are synthesized in code; there is no licensed track or sample library.

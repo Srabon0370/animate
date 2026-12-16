@@ -11,6 +11,8 @@
 //   --http                              serve the film from a local HTTP server with Range support
 //   --throttle <kbps>                   Chromium only: throttle the network (e.g. 4000 = 4 Mbps)
 //   --latency <ms>                      latency for --throttle (default 80)
+//   --seek <seconds>                    after 0.8 s of playback, seek to this mid-film time and
+//                                       continue to `ended`; checks landing and resumed playback
 //
 // `--full` loads the MP4 in an HTML5 <video> (muted, playsinline), lets it play from the first
 // frame to `ended`, samples currentTime, records MediaError / stalled / waiting events, captures a
@@ -34,7 +36,7 @@ const { chromium, firefox, webkit, devices } = pw;
 const args = process.argv.slice(2);
 const has = (f) => args.includes(f);
 const val = (f) => { const i = args.indexOf(f); return i >= 0 ? args[i + 1] : null; };
-const VALUE_FLAGS = ['--expect', '--shots', '--browser', '--device', '--throttle', '--latency'];
+const VALUE_FLAGS = ['--expect', '--shots', '--browser', '--device', '--throttle', '--latency', '--seek'];
 const probe = has('--probe');
 const expect = (val('--expect') || '').match(/^(\d+)x(\d+)$/);
 const shotsDir = val('--shots') || path.join(os.tmpdir(), 'sar-playback');
@@ -44,9 +46,11 @@ if (!browserType) { console.error('unknown --browser (use chromium, firefox or w
 const useHttp = has('--http') || Boolean(val('--throttle'));
 const throttleKbps = Number(val('--throttle') || 0);
 const latencyMs = Number(val('--latency') || 80);
+const seekTarget = Number(val('--seek') || 0);
+if (val('--seek') && (!Number.isFinite(seekTarget) || seekTarget <= 0)) { console.error('--seek needs a positive number of seconds'); process.exit(2); }
 const requestedDevice = val('--device');
 const files = args.filter((a, i) => !a.startsWith('--') && !VALUE_FLAGS.includes(args[i - 1]));
-if (!files.length) { console.error('usage: sar-playback.mjs <--full|--probe> <video...> [--expect WxH] [--shots DIR] [--browser name] [--device name] [--mobile] [--http] [--throttle kbps]'); process.exit(2); }
+if (!files.length) { console.error('usage: sar-playback.mjs <--full|--probe> <video...> [--expect WxH] [--shots DIR] [--browser name] [--device name] [--mobile] [--http] [--throttle kbps] [--seek seconds]'); process.exit(2); }
 
 // Context options for a desktop, a named Playwright device, or a phone-sized profile. Firefox does
 // not accept isMobile; keep its phone profile to viewport + DPR + touch + mobile UA.
@@ -88,7 +92,7 @@ window.__s = { events: [], times: [], playResolved: false, playError: null, medi
 const v = document.getElementById('v');
 const push = (n) => { window.__s.events.push([n, +v.currentTime.toFixed(3)]);
   if (n === 'error') window.__s.mediaError = v.error ? { code: v.error.code, message: v.error.message } : { code: 0, message: 'error event' }; };
-['loadedmetadata', 'canplay', 'playing', 'waiting', 'stalled', 'error', 'ended', 'abort', 'suspend'].forEach((n) => v.addEventListener(n, () => push(n)));
+['loadedmetadata', 'canplay', 'playing', 'seeking', 'seeked', 'waiting', 'stalled', 'error', 'ended', 'abort', 'suspend'].forEach((n) => v.addEventListener(n, () => push(n)));
 v.play().then(() => { window.__s.playResolved = true; }).catch((e) => { window.__s.playError = e.name + ': ' + e.message; });
 v.addEventListener('click', () => { window.__s.playError = null; v.play().then(() => { window.__s.playResolved = true; }).catch((e) => { window.__s.playError = e.name + ': ' + e.message; }); });
 setInterval(() => { window.__s.times.push(+v.currentTime.toFixed(3)); if (v.error) window.__s.mediaError = { code: v.error.code, message: v.error.message }; }, 100);
@@ -178,6 +182,7 @@ for (const file of files) {
     duration: meta?.duration ?? null, videoWidth: meta?.w ?? null, videoHeight: meta?.h ?? null,
     playResolved: false, playError: null, mediaError: null, neededClick: false,
     ended: false, finalTime: 0, monotonic: true, stalls: 0, waits: 0, shots: [], pageErrors: errors,
+    seek: seekTarget ? { requested: seekTarget, before: null, issuedAt: null, landedAt: null, resumedAt: null, done: false, seekingEvents: 0, seekedEvents: 0, waitingAfterSeek: null, stallsAfterSeek: null } : null,
     canPlay: await page.evaluate(() => {
       const v = document.createElement('video');
       return {
@@ -214,12 +219,44 @@ for (const file of files) {
     const duration = Number(meta?.duration || 0);
     const deadline = Date.now() + (duration + 25) * 1000;
     let mid = false;
+    let seekIssued = false, seekLanded = null, seekDone = false;
     while (Date.now() < deadline) {
       const s = await page.evaluate(() => ({
         t: v.currentTime, ended: v.ended, rs: v.readyState,
         playResolved: window.__s.playResolved, playError: window.__s.playError, mediaError: window.__s.mediaError,
         dur: v.duration, w: v.videoWidth, h: v.videoHeight, events: window.__s.events.slice(), times: window.__s.times.slice(),
       }));
+      if (seekTarget && !seekIssued && !s.ended && !s.mediaError && s.t >= 0.8 && s.t < seekTarget - 1) {
+        result.seek.before = +s.t.toFixed(3);
+        result.seek.issuedAt = Date.now();
+        // Seek like a viewer dragging the bar: pause, move the clock, then resume on `seeked`.
+        await page.evaluate((target) => new Promise((resolve) => {
+          const v = document.getElementById('v');
+          let finished = false;
+          const resume = () => {
+            if (finished) return; finished = true;
+            v.play().then(() => { window.__s.playResolved = true; }).catch((e) => { window.__s.playError = e.name + ': ' + e.message; });
+            resolve();
+          };
+          v.addEventListener('seeked', resume, { once: true });
+          v.pause();
+          v.currentTime = target;
+          setTimeout(resume, 3000);
+        }), seekTarget);
+        seekIssued = true;
+        continue;
+      }
+      if (seekTarget && seekIssued && seekLanded === null && s.t >= seekTarget - 1.5) {
+        seekLanded = s.t;
+        result.seek.landedAt = +s.t.toFixed(3);
+        result.seek.seekMs = Date.now() - result.seek.issuedAt;
+      }
+      if (seekTarget && seekLanded !== null && !seekDone && s.t >= seekLanded + 0.75) {
+        seekDone = true;
+        result.seek.resumedAt = +s.t.toFixed(3);
+        result.seek.resumeMs = Date.now() - result.seek.issuedAt;
+        result.seek.done = true;
+      }
       if (!mid && duration > 0 && s.t >= duration * 0.5) {
         mid = true;
         fs.mkdirSync(shotsDir, { recursive: true });
@@ -236,6 +273,15 @@ for (const file of files) {
         let down = 0;
         for (let i = 1; i < s2.times.length; i++) if (s2.times[i] < s2.times[i - 1] - 0.05) down++;
         result.monotonic = down === 0;
+        if (result.seek) {
+          result.seek.seekingEvents = ev.filter(([n]) => n === 'seeking').length;
+          result.seek.seekedEvents = ev.filter(([n]) => n === 'seeked').length;
+          const si = ev.findIndex(([n]) => n === 'seeking');
+          if (si >= 0) {
+            result.seek.waitingAfterSeek = ev.slice(si).filter(([n]) => n === 'waiting').length;
+            result.seek.stallsAfterSeek = ev.slice(si).filter(([n]) => n === 'stalled').length;
+          }
+        }
         break;
       }
       await page.waitForTimeout(150);
@@ -249,12 +295,14 @@ for (const file of files) {
     await el.screenshot({ path: endShot }).catch(() => {});
     result.shots.push(endShot);
     const sizeOk = !expect || (result.videoWidth === Number(expect[1]) && result.videoHeight === Number(expect[2]));
-    result.ok = Boolean(result.ended && !result.mediaError && !result.playError && result.playResolved && sizeOk && result.monotonic && result.stalls === 0 && (!result.duration || result.finalTime >= result.duration - 0.25));
+    const seekOk = !seekTarget || Boolean(result.seek && result.seek.done && result.seek.landedAt !== null && result.seek.resumedAt !== null && Math.abs(result.seek.landedAt - seekTarget) <= 2 && result.seek.resumedAt > result.seek.landedAt && result.seek.seekingEvents >= 1 && result.seek.seekedEvents >= 1);
+    result.ok = Boolean(result.ended && !result.mediaError && !result.playError && result.playResolved && sizeOk && result.monotonic && result.stalls === 0 && result.waits === 0 && (!result.duration || result.finalTime >= result.duration - 0.25) && seekOk);
     result.detail = `${result.ended ? 'played to ended' : `stopped at ${result.finalTime.toFixed(2)}s of ${(result.duration || 0).toFixed(2)}s`}, ` +
       `${result.videoWidth}x${result.videoHeight}${sizeOk ? '' : ` (expected ${expect?.[1]}x${expect?.[2]})`}, ` +
       `${result.playResolved ? 'play() resolved' : `play() ${result.playError || 'did not resolve'}`}, ` +
       `${result.mediaError ? `MediaError ${result.mediaError.code}: ${result.mediaError.message}` : 'no MediaError'}, ` +
       `${result.stalls} stall(s), ${result.waits} wait(s), clock ${result.monotonic ? 'monotonic' : 'went BACKWARDS'}, final ${result.finalTime.toFixed(2)}s` +
+      `${result.seek ? (seekOk ? `, seek ${seekTarget}s landed ${result.seek.landedAt?.toFixed(2)}s resumed ${result.seek.resumedAt?.toFixed(2)}s` : `, seek ${seekTarget}s FAILED`) : ''}` +
       `${result.neededClick ? ', needed one tap' : ''}`;
   }
 

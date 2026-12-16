@@ -720,11 +720,12 @@ async function main() {
         // a repair re-renders only the named scenes; the rest of the delivered file is reused
         if (options.has('repair') && !repairVerify) {
           const wanted = repairNums;
-          const meta = JSON.parse(fs.readFileSync(path.join(dir, 'piece.json'), 'utf8'));
-          if ((meta.formats || [])[0] !== format) {
-            warnings.push(`${format}: --repair needs the piece composed for this format; re-run with --fresh`);
-          } else {
-            try {
+          // index.html is composed for one format at a time (its FORMATS table only names that
+          // format), so rebuild the page for the orientation being repaired before drawing frames.
+          try {
+              compose({ story, title, format, bpm, style, dir, capScale: entry.capScale || 1, voice: voice || readVoice(dir), plan: directions[format] || direction, assets });
+              build(dir);
+              log(`${format}: rebuilt page for ${format} scene repair`);
               const all = sceneWindows(dir);
               const targets = all.filter((w) => wanted.includes(w.id));
               if (!targets.length) throw new Error(`no scene ${wanted.join(', ') || '(none)'} — scenes are ${all.map((w) => w.id).join(', ')}`);
@@ -733,7 +734,7 @@ async function main() {
               const video = path.join(dir, entry.video);
               fs.copyFileSync(rep.video, video);
               const info2 = probe(video);
-              Object.assign(entry, { duration: +info2.duration.toFixed(3), bytes: info2.bytes, sha256: sha256File(video), qcFix: `scenes re-rendered: ${targets.map((w) => w.id).join(', ')}` });
+              Object.assign(entry, { cached: false, duration: +info2.duration.toFixed(3), bytes: info2.bytes, sha256: sha256File(video), qcFix: `scenes re-rendered: ${targets.map((w) => w.id).join(', ')}` });
               // the poster is a frame of the film: draw it again, from the film that now ships
               const board = JSON.parse(fs.readFileSync(path.join(dir, 'storyboard.json'), 'utf8'));
               const pay = (board.shots || []).find((s) => s.shot === 'payoff');
@@ -752,9 +753,8 @@ async function main() {
               if (rv2 && !rv2.ok) warnings.push(`${format}: review FAIL — ${rv2.summary.filter((l) => /FAIL/.test(l)).join(' | ')}`);
               run.formats = { ...(run.formats || {}), [format]: entry };
               writeRun(dir, run);
-            } catch (e) {
-              warnings.push(`${format}: scene re-render failed (${e.message})`);
-            }
+          } catch (e) {
+            warnings.push(`${format}: scene re-render failed (${e.message})`);
           }
         }
         if (!has('no-publish')) {
