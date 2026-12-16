@@ -56,19 +56,22 @@ Fresh render on this machine, one process, one narrator timeline:
 
 | format | duration | frames | bytes | sha256 | review | QC |
 |---|---|---|---|---|---|---|
-| 16:9 — 1920×1080 | 64.2917 s | 1543 | 27,228,887 | `8864e726f1fa37fcd164b663a87fa1cd8a73076e2bcbb8cb47878b7d0bc83637` | PASS | PASS 30/30 |
-| 9:16 — 1080×1920 | 64.2917 s | 1543 | 26,910,021 | `1778b0ff4021fd1a7d53f62fcb6db9790e4c20ce089f31111d9913728cb8d72b` | PASS | PASS 30/30 |
+| 16:9 — 1920×1080 | 64.2917 s | 1543 | 25,011,282 | `5b11f7eb03b50f9a3f80a2f7074420d894700c59feb41f98bd9526f4e39ee7cd` | PASS | PASS 30/30 |
+| 9:16 — 1080×1920 | 64.2917 s | 1543 | 24,741,146 | `c613eabd4c810c9a41c174f2d391a7baa8145735887b4fd8f3aac8d7639475f5` | PASS | PASS 30/30 |
 
-The pair took **773.5 s** wall (12 min 53.5 s) at 24 fps with 6 workers:
+**These are the current files after the Phase 7 encoder fix** (full-range `yuvj420p` → limited-range
+`yuv420p` BT.709; see [`PLAYBACK.md`](PLAYBACK.md)). The first fresh render took 773.5 s with 37 new
+takes; after the encoder change the pair was re-rendered in **603.3 s** with the voice takes reused
+(voice timeline 64.27 s) and 6 workers:
 
 | stage | 9:16 | 16:9 |
 |---|---|---|
-| analysis | 0.1 s | — |
-| narration | 60.4 s (37 new takes, 4 lines kept at base pace) | — |
-| frames | 113.1 s | 123.8 s |
-| encode | 26.4 s | 96.9 s |
-| QC (including playback) | 77.6 s | 115.7 s |
-| format total | 289.5 s | 423.1 s |
+| analysis | 0.3 s | 0.3 s |
+| narration (takes reused) | 3.2 s | 3.2 s |
+| frames | 130.2 s | 121.2 s |
+| encode | 23.1 s | 24.7 s |
+| QC (including playback) | 71.7 s | 72.5 s |
+| format total | 311.4 s | 288.2 s |
 
 The voice timeline is **64.274 s**, 15 lines, 161 words; phoneme lip sync covers **161/161 words**
 from espeak. Both encoded files are H.264 at 24 fps with AAC stereo 48 kHz. Text check passed with
@@ -81,9 +84,14 @@ integrated, 3.8 LU range, −1.5 dBFS true peak** in both; the review's story ar
 Playback QC for both films:
 
 ```text
-1080x1920: played to ended, 1080x1920, play() resolved, no MediaError, 0 stall(s), 0 wait(s), clock monotonic, final 64.29s (66.6s)
-1920x1080: played to ended, 1920x1080, play() resolved, no MediaError, 0 stall(s), 0 wait(s), clock monotonic, final 64.29s (92.1s)
+1080x1920: played to ended, 1080x1920, play() resolved, no MediaError, 0 stall(s), 0 wait(s), clock monotonic, final 64.29s (66.0s)
+1920x1080: played to ended, 1920x1080, play() resolved, no MediaError, 0 stall(s), 0 wait(s), clock monotonic, final 64.29s (66.0s)
 ```
+
+Phone-profile playback was tested later and is reported in [`PLAYBACK.md`](PLAYBACK.md): both
+current files played to `ended` in Chromium 159 with the Pixel 7 profile over HTTP Range at normal
+speed and at 4 Mbps / 80 ms, with 0 stalls and 0 waits. Physical phones and iOS Safari remain
+untested.
 
 The QC files are `pieces/lantern-steps/renders/qc-1080x1920.json` and
 `qc-1920x1080.json`; the review files are `review-1080x1920.txt` and `review-1920x1080.txt`. The
@@ -104,14 +112,11 @@ sets JSON mode for either `--json` or `--json-full`; a cached `--json-full` run 
 single JSON object with the full keys (`plan`, `cast`, `scenes`, `formats`, `timings`). This was a
 CLI-only fix and did not change the rendered picture or invalidate the cache.
 
-After the fresh pair, a cached `--json -H -V --no-publish` run took **195 ms** and returned the
-compact result with both formats `cached: true`, `qc PASS`, `qcPassed: 30`, `qcTotal: 30`,
-`qcWarnings: 0`. This proved the compact result path on the real piece. A later cached
-`--json-full` check took **248 ms**, returned the full payload keys, and was the last writer of
-`renders/result.json` (`cached: true`, `tookMs: 248`) and `renders/run.json`. The fresh per-format
-tookMs values (289,554 ms and 423,220 ms) remain in `run.json` under `formats`; the fresh stage
-timings are the ones captured from the 773.5 s log and recorded in the tables above. The media
-files, sizes and hashes in `result.json` match the fresh outputs.
+After the first fresh pair, cached `--json` and `--json-full` checks returned the compact and full
+objects (195 ms and 248 ms). The encoder fix then re-rendered both films; `renders/result.json` and
+`renders/run.json` now hold that fresh 603.3 s run (`cached: false`, `tookMs: 603302` for the pair,
+9:16 311,418 ms and 16:9 288,220 ms in `formats`). The media files, sizes and hashes in
+`result.json` match the files in the table above.
 
 ## Honest limitations
 
@@ -133,4 +138,7 @@ These remain as documented, not hidden:
 - Delivery in this repo remains local files under `pieces/` plus optional `gofile` upload via
   `SAR share`; a GitHub Release uploader was not added (no release target/token was configured for
   this mission). The rendered MP4s, posters, storyboards, review and QC records are all local.
-- Playback is verified in one headless Chromium; phone and multi-browser playback is not tested.
+- QC playback runs in desktop headless Chromium. The follow-up phone-profile work in
+  [`PLAYBACK.md`](PLAYBACK.md) tested Chromium with a Pixel 7 profile over HTTP Range (both files,
+  normal and 4 Mbps / 80 ms, 0 stalls); physical phones, iOS Safari and other engines remain
+  untested in this VM.

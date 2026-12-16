@@ -220,12 +220,24 @@ const full = from === 0 && to === meta.frames - 1;
 // --share-only: the phone file is the only encode. One libx264 pass at CRF 24 straight from the
 // frames, instead of a CRF 14 master plus a second-generation re-encode of it; final.mp4 becomes a
 // copy of that file because the review and the other tools read final.mp4.
+// Phone-safe H.264: 8-bit 4:2:0 limited-range video tagged bt709, High@4.0, a keyframe every
+// 2 s, AAC-LC 48 kHz stereo and the index at the front. JPEG frames arrive full-range, so the
+// scale filter converts to limited range; `-pix_fmt yuv420p` alone left the file as yuvj420p.
+const phoneVideo = (crf, preset) => [
+  '-vf', 'scale=in_range=full:out_range=tv,format=yuv420p',
+  '-c:v', 'libx264', '-preset', preset, '-crf', String(crf),
+  '-profile:v', 'high', '-level:v', '4.0', '-pix_fmt', 'yuv420p',
+  '-color_range', 'tv', '-colorspace', 'bt709', '-color_primaries', 'bt709', '-color_trc', 'bt709',
+  '-g', String(Math.max(1, Math.round(meta.fps * 2))), '-r', String(meta.fps),
+];
+const phoneAudio = ['-c:a', 'aac', '-profile:a', 'aac_low', '-b:a', '192k', '-ar', '48000', '-ac', '2'];
+
 if (!flag('no-mux') && !onlyAudio && full && flag('share-only')) {
   const share = path.join(RENDERS, opt('out', `share${SUFFIX}.mp4`)), final = path.join(RENDERS, `final${SUFFIX}.mp4`);
   const args = ['-y', '-hide_banner', '-loglevel', 'error',
     '-framerate', String(meta.fps), '-i', path.join(FR, `f%04d.${EXT}`),
-    ...(fs.existsSync(wavPath) && !flag('no-audio') ? ['-i', wavPath, '-map', '0:v:0', '-map', '1:a:0', '-c:a', 'aac', '-b:a', '192k'] : ['-map', '0:v:0']),
-    '-c:v', 'libx264', '-preset', PRESET, '-crf', '24', '-pix_fmt', 'yuv420p', '-r', String(meta.fps),
+    ...(fs.existsSync(wavPath) && !flag('no-audio') ? ['-i', wavPath, '-map', '0:v:0', '-map', '1:a:0', ...phoneAudio] : ['-map', '0:v:0']),
+    ...phoneVideo(24, PRESET),
     '-frames:v', String(meta.frames), '-movflags', '+faststart', share];
   const tEnc = Date.now();
   const r = spawnSync('ffmpeg', args, { stdio: 'inherit' });
@@ -237,8 +249,8 @@ if (!flag('no-mux') && !onlyAudio && full && flag('share-only')) {
   const out = path.join(RENDERS, opt('out', `final${SUFFIX}.mp4`));
   const args = ['-y', '-hide_banner', '-loglevel', 'error',
     '-framerate', String(meta.fps), '-i', path.join(FR, `f%04d.${EXT}`),
-    ...(fs.existsSync(wavPath) && !flag('no-audio') ? ['-i', wavPath, '-map', '0:v:0', '-map', '1:a:0', '-c:a', 'aac', '-b:a', '192k'] : ['-map', '0:v:0']),
-    '-c:v', 'libx264', '-preset', PRESET, '-crf', '14', '-pix_fmt', 'yuv420p', '-r', String(meta.fps),
+    ...(fs.existsSync(wavPath) && !flag('no-audio') ? ['-i', wavPath, '-map', '0:v:0', '-map', '1:a:0', ...phoneAudio] : ['-map', '0:v:0']),
+    ...phoneVideo(14, PRESET),
     '-frames:v', String(meta.frames), '-movflags', '+faststart', out];
   const tEnc = Date.now();
   const r = spawnSync('ffmpeg', args, { stdio: 'inherit' });
@@ -265,7 +277,7 @@ if (!flag('no-mux') && !onlyAudio && full && flag('share-only')) {
 if (onlyAudio && !flag('no-mux') && fs.existsSync(path.join(RENDERS, `final${SUFFIX}.mp4`))) {
   const tmp = path.join(RENDERS, 'final-remux.mp4');
   const r = spawnSync('ffmpeg', ['-y', '-hide_banner', '-loglevel', 'error', '-i', path.join(RENDERS, `final${SUFFIX}.mp4`), '-i', wavPath,
-    '-map', '0:v:0', '-map', '1:a:0', '-c:v', 'copy', '-c:a', 'aac', '-b:a', '192k', '-shortest', '-movflags', '+faststart', tmp], { stdio: 'inherit' });
+    '-map', '0:v:0', '-map', '1:a:0', '-c:v', 'copy', ...phoneAudio, '-shortest', '-movflags', '+faststart', tmp], { stdio: 'inherit' });
   if (r.status !== 0) { console.error('remux failed'); process.exit(1); }
   fs.renameSync(tmp, path.join(RENDERS, `final${SUFFIX}.mp4`));
   console.log('remuxed the new audio into', path.join(RENDERS, `final${SUFFIX}.mp4`));
@@ -273,8 +285,10 @@ if (onlyAudio && !flag('no-mux') && fs.existsSync(path.join(RENDERS, `final${SUF
 // --share: a smaller encode for sending to a phone (CRF 24)
 if (flag('share') && !flag('share-only') && fs.existsSync(path.join(RENDERS, `final${SUFFIX}.mp4`))) {
   const out = path.join(RENDERS, `share${SUFFIX}.mp4`);
-  const r = spawnSync('ffmpeg', ['-y', '-hide_banner', '-loglevel', 'error', '-i', path.join(RENDERS, `final${SUFFIX}.mp4`), '-c:v', 'libx264', '-crf', '24', '-preset', 'slow',
-    '-pix_fmt', 'yuv420p', '-c:a', 'aac', '-b:a', '192k', '-movflags', '+faststart', out], { stdio: 'inherit' });
+  const r = spawnSync('ffmpeg', ['-y', '-hide_banner', '-loglevel', 'error', '-i', path.join(RENDERS, `final${SUFFIX}.mp4`),
+    '-c:v', 'libx264', '-crf', '24', '-preset', 'slow', '-profile:v', 'high', '-level:v', '4.0',
+    '-pix_fmt', 'yuv420p', '-color_range', 'tv', '-colorspace', 'bt709', '-color_primaries', 'bt709', '-color_trc', 'bt709',
+    '-g', String(Math.max(1, Math.round(meta.fps * 2))), ...phoneAudio, '-movflags', '+faststart', out], { stdio: 'inherit' });
   if (r.status !== 0) { console.error('share encode failed'); process.exit(1); }
   console.log('wrote', out);
 }

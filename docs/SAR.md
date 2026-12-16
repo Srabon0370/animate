@@ -686,10 +686,13 @@ node bin/sar.mjs -H -V --no-publish --fresh --workers 6 \
 
 | format | duration | frames | bytes | sha256 | review | QC |
 |---|---|---|---|---|---|---|
-| 16:9 — 1920×1080 | 64.2917 s | 1543 | 27,228,887 | `8864e726…83637` | PASS | PASS 30/30 |
-| 9:16 — 1080×1920 | 64.2917 s | 1543 | 26,910,021 | `1778b0ff…8d72b` | PASS | PASS 30/30 |
+| 16:9 — 1920×1080 | 64.2917 s | 1543 | 25,011,282 | `5b11f7eb…e7cd` | PASS | PASS 30/30 |
+| 9:16 — 1080×1920 | 64.2917 s | 1543 | 24,741,146 | `c613eabd…75f5` | PASS | PASS 30/30 |
 
-The pair took 773.5 s wall with 6 workers (9:16 289.5 s, 16:9 423.1 s). Voice 64.274 s, 161/161
+These are the current files after the encoder-compatibility fix (limited-range `yuv420p`, BT.709,
+High@4.0, AAC-LC 48 kHz stereo, faststart). The first fresh pair took 773.5 s; after the encoder
+change the pair took 603.3 s with voice takes reused (9:16 311.4 s, 16:9 288.2 s) and 6 workers.
+Voice 64.27 s, 161/161
 words with espeak visemes; 3 speakers + narrator on four distinct local Piper models
 (`en_GB-alan-medium`, `en_US-joe-medium`, `en_US-lessac-medium`, `en_US-ryan-high`). Review PASS:
 all cuts on the grid, 161 words ≤ 3.5 words/s, 0 dead beats, story arc 3/3 (low line 4, turn line
@@ -697,11 +700,14 @@ all cuts on the grid, 161 words ≤ 3.5 words/s, 0 dead beats, story arc 3/3 (lo
 cut-off/overlap. Both films played to `ended` in headless Chromium with no MediaError, 0 stalls,
 0 waits, monotonic clock. QC had 0 warnings in both orientations.
 
-No visual or audio defect was found, so no scene was re-rendered. A cached `--json` run returned
-the compact result with both formats `cached: true` in 195 ms; a later cached `--json-full` check
-took 248 ms and refreshed `renders/result.json` in its cached state. The full story, cast, measured
-stages, fixed tooling bug (`--json-full` JSON mode) and honest limits are in
-[`PHASE6.md`](PHASE6.md). Phase 5 tooling is in [`PHASE5.md`](PHASE5.md).
+No visual or audio defect was found, so no scene was re-rendered. One phone-compatibility defect
+was found and fixed later: the files were full-range `yuvj420p`; the encoder now writes
+limited-range `yuv420p` BT.709 and the pair above was re-rendered. Phone-profile playback in
+Chromium (Pixel 7 profile, HTTP Range, normal and 4 Mbps / 80 ms) passed both files with 0 stalls;
+physical phones and iOS Safari remain untested. Details and limits are in
+[`PLAYBACK.md`](PLAYBACK.md). The full story, cast, measured stages, fixed tooling bug
+(`--json-full` JSON mode) and honest limits are in [`PHASE6.md`](PHASE6.md). Phase 5 tooling is in
+[`PHASE5.md`](PHASE5.md).
 
 ## Playback, measured
 
@@ -826,7 +832,8 @@ left broken.
 | all captions measure 0 px after a VM restart | the font sysroot is gone with the old home. Run `python3 scripts/sar-browser-deps.py` once; it is repeatable and skips what exists. |
 | narrator skipped / one take failed | the free Edge endpoint is flaky; retries are built in. With Piper installed (`python3 scripts/sar-piper.py`) a failed line falls back to a local Piper voice; without it, a character take falls back to the narrator and the film still renders (silent only if every take fails). Re-run; takes are cached. |
 | offline render needed | install the local voices once with `python3 scripts/sar-piper.py`, then run with `--tts piper`. `--tts auto` already falls back to them per line. |
-| a render takes longer than the shell allows | it is CPU-only. A 64 s pair took 773.5 s (~13 min) with 6 workers here. Render one orientation at a time, lower `--workers` on a small machine, and run it detached with the log in a file, then poll the log. |
+| a render takes longer than the shell allows | it is CPU-only. A 64 s pair took 603.3 s (~10 min) after the encoder fix, 773.5 s on the first fresh run, with 6 workers here. Render one orientation at a time, lower `--workers` on a small machine, and run it detached with the log in a file, then poll the log. |
+| a film does not play on a phone, or colors look shifted | current files use limited-range `yuv420p`, BT.709 tags, H.264 High@4.0, AAC-LC 48 kHz stereo and faststart, and pass Chromium phone-profile playback; physical phones and iOS Safari are still not tested here. See [`PLAYBACK.md`](PLAYBACK.md) for limits and the device checklist. Old pre-fix files were `yuvj420p` and should be re-rendered. |
 | captions overflow | `--check` shows density; split the line. The build also shrinks captions and retries automatically. |
 | a line sounds rushed | the narrator measures every take and re-reads a fast line slower by itself. If it still feels fast, shorten the line: the review flags any line above 3.5 words/s. |
 | a character looks wrong | inspect `assets/characters/<kind>/<id>.json`, adjust `palette`/`scale`, delete the entry to get a fresh design, or override the shot with `--plan-file`. |

@@ -38,7 +38,7 @@ prints that compact result; `--json-full` prints the old full payload with plan,
 | `lib/qc.mjs` | measured quality control of the encoded file + story data |
 | `lib/result.mjs` | compact JSON result shape written to `renders/result.json` |
 | `lib/doctor.mjs` | real dependency checks with remediation for `SAR doctor` |
-| `lib/playback.mjs` · `scripts/sar-playback.mjs` | real browser playback: the full play-to-`ended` check QC runs on every film, plus a 1.1 s probe |
+| `lib/playback.mjs` · `scripts/sar-playback.mjs` | real browser playback: the full play-to-`ended` check QC runs on every film, plus a 1.1 s probe; optional `--browser`, `--device`, `--mobile`, `--http` and `--throttle` for phone/network tests |
 | `lib/render.mjs` | wrappers over the skill tools (build, textcheck, export, stills, review) |
 | `lib/deliver.mjs` | gofile upload |
 | `assets/` | the library (JSON), created and reused by runs |
@@ -133,7 +133,12 @@ poll the log, and kill only the PID you started. Never kill by pattern.
 - Eight puppet kinds (human, rabbit, fox, bird, mouse, star, turtle, gecko) and seven six-layer sets (paper, night, meadow, forest, sky, snow, desert). A new kind or set needs art code in `lib/scene/`, not only an asset file; a set's palette and layer depths are data.
 - Word times come from local faster-whisper when installed, otherwise from a letter-based estimate;
   `SAR doctor` reports which is active. Lip sync uses espeak-ng visemes (or the rule fallback), not
-  waveform alignment. Phone or multi-browser playback is not tested; QC plays in one headless Chromium.
+  waveform alignment. QC playback runs in desktop headless Chromium. Chromium with a Pixel 7 phone
+  profile over HTTP Range was tested at normal speed and 4 Mbps / 80 ms (0 stalls); physical phones,
+  iOS Safari (WebKit host libraries unavailable in this VM) and Gecko H.264 (Playwright Firefox
+  lacks the decoder here) remain untested. See `docs/PLAYBACK.md`. Encoder output is limited-range
+  `yuv420p` BT.709, H.264 High@4.0, AAC-LC 48 kHz stereo, faststart; `tools/export.mjs` is part of
+  the picture cache fingerprint so encoder changes invalidate cached films.
 - Full renders are CPU-bound and can take several minutes; run long jobs detached and poll the log.
   A fresh 63.8 s demo takes about 6–8 minutes per pair with 6 workers on this machine. Media is not
   delivered to any paid service; default delivery is the public gofile link or local files under

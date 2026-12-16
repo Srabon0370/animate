@@ -27,8 +27,10 @@ The full automatic pipeline is one command from a new script to playable MP4s. I
 characters, environments and props; narrates with a different voice for every speaker; times words
 and visemes; draws six-layer paper sets and rigged animation; mixes score, foley and ambience; runs
 text check, measured review and QC; and fixes caption overflow, black scenes or a broken encode
-where practical. `docs/PHASE5.md` covers the tooling/result contract and `docs/PHASE6.md` shows a
-new 15-beat, 3-character, dialogue-heavy demo measured end to end in both orientations.
+where practical. `docs/PHASE5.md` covers the tooling/result contract, `docs/PHASE6.md` shows a
+new 15-beat, 3-character, dialogue-heavy demo measured end to end in both orientations, and
+`docs/PLAYBACK.md` records phone-profile playback tests, the H.264/AAC compatibility fix and the
+limits that still need a real-device check.
 
 [The full guide: install, script format, direction, the asset library, QC, troubleshooting](docs/SAR.md)
 · [The agent contract](docs/AGENT.md) · [Repo instructions for agents](AGENTS.md)

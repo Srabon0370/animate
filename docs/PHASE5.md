@@ -27,8 +27,8 @@ Only the first format entry is shown; the real pair carries one 9:16 and one 16:
       "video": "pieces/lantern-steps/renders/share-1920x1080.mp4",
       "poster": "pieces/lantern-steps/renders/poster-1920x1080.jpg",
       "duration": 64.292,
-      "bytes": 27228887,
-      "sha256": "8864e726f1fa37fcd164b663a87fa1cd8a73076e2bcbb8cb47878b7d0bc83637",
+      "bytes": 25011282,
+      "sha256": "5b11f7eb03b50f9a3f80a2f7074420d894700c59feb41f98bd9526f4e39ee7cd",
       "text": "text: PASS (0 cut-off/overlap, 0 in the safe zone)",
       "review": "PASS",
       "qc": "PASS",
@@ -41,7 +41,7 @@ Only the first format entry is shown; the real pair carries one 9:16 and one 16:
     }
   ],
   "warnings": [],
-  "tookMs": 773489,
+  "tookMs": 603302,
   "resultFile": "pieces/lantern-steps/renders/result.json"
 }
 ```
@@ -54,9 +54,10 @@ Only the first format entry is shown; the real pair carries one 9:16 and one 16:
 - `qcPassed`/`qcTotal` are read from the written QC file, so callers do not have to open it for the
   score. Paths in the compact result are repo-relative, ready to open from the repo root.
 - Draft runs (`--draft`) write `qc: "skipped"`; cached runs keep `cached: true` and refresh
-  `result.json` as the record of the last invocation. The fresh pair above took 773,489 ms; a
-  cached `--json` verification took 195 ms and a later cached `--json-full` check 248 ms (the
-  last writer of `result.json`). The example shows the fresh values.
+  `result.json` as the record of the last invocation. The original fresh pair took 773,489 ms; a
+  cached `--json` check took 195 ms and a cached `--json-full` check 248 ms. The later encoder-fix
+  rerender (`docs/PLAYBACK.md`) took 603,302 ms and is the current fresh record in `result.json`;
+  the example shows its values.
 - Verified on the real piece: `--json -H -V --no-publish` printed the compact object with both
   formats, 30/30 QC and zero warnings; `--json-full` printed the full payload (`ok, piece, title,
   lines, cast, scenes, plan, formats, warnings, timings, tookMs, resultFile`). `--json-full` did
