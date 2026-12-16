@@ -7,15 +7,22 @@ the machine contract before changing anything.
 ## The one command that matters
 
 ```bash
-node bin/sar.mjs story.txt            # horizontal 16:9 (default)
-node bin/sar.mjs -V story.txt         # vertical 9:16
+node bin/sar.mjs doctor              # check Node, ffmpeg, Chromium, fonts, TTS, Piper, ASR, assets, disk
+node bin/sar.mjs new my-story        # scaffold projects/my-story/story.txt and project.json
+node bin/sar.mjs story.txt            # horizontal 16:9 (default), fresh automatic pipeline
+node bin/sar.mjs -H story.txt         # horizontal 1920x1080
+node bin/sar.mjs -V story.txt         # vertical 1080x1920
+node bin/sar.mjs -H -V story.txt      # both, one narrator and one voice timeline
 node bin/sar.mjs --check story.txt    # plan + warnings, no render
 node bin/sar.mjs --stills 4,12 story.txt  # look check, no video
-node bin/sar.mjs selftest             # every sample plans cleanly, both formats
+node bin/sar.mjs selftest             # every sample plans cleanly; realistic Phase 3 checks
+node bin/sar.mjs --json -H -V story.txt   # compact machine-readable result on stdout
 ```
 
 A run goes: analyze → resolve assets → direct → narrate → compose → build/text-check → render →
-review → QC → deliver. The entry point is `bin/sar.mjs`; the pipeline lives in `lib/`.
+review → QC → repair/re-export if needed → deliver. The entry point is `bin/sar.mjs`; the pipeline lives in `lib/`.
+Every render writes `pieces/<name>/renders/result.json` (compact) and `run.json` (full). `--json`
+prints that compact result; `--json-full` prints the old full payload with plan, cast and timings.
 
 ## Layout
 
@@ -29,6 +36,8 @@ review → QC → deliver. The entry point is `bin/sar.mjs`; the pipeline lives 
 | `lib/compose.mjs` | writes a piece, the score, the storyboard, `piece.json` |
 | `lib/scene/` | the scene runtime: `core` (light, plates, camera, captions), `sets`, `props`, `rig`, `shots` |
 | `lib/qc.mjs` | measured quality control of the encoded file + story data |
+| `lib/result.mjs` | compact JSON result shape written to `renders/result.json` |
+| `lib/doctor.mjs` | real dependency checks with remediation for `SAR doctor` |
 | `lib/playback.mjs` · `scripts/sar-playback.mjs` | real browser playback: the full play-to-`ended` check QC runs on every film, plus a 1.1 s probe |
 | `lib/render.mjs` | wrappers over the skill tools (build, textcheck, export, stills, review) |
 | `lib/deliver.mjs` | gofile upload |
@@ -59,22 +68,26 @@ The scene runtime is written in readable parts and concatenated into the piece b
 On a machine without root:
 
 ```bash
-npm install
+npm ci
 npx playwright install chromium
-python3 scripts/sar-browser-deps.py
-python3 scripts/sar-piper.py            # optional offline Piper voices for fallback
+python3 scripts/sar-browser-deps.py     # no-root fonts, fontconfig, static ffmpeg, Chromium libs
+python3 scripts/sar-piper.py            # local Piper voices + espeak phonemes (offline work)
+node bin/sar.mjs doctor                # prove each dependency and show a fix for anything missing
 ```
 
 `lib/render.mjs` points the toolchain at `~/.local/sar-bin` (static ffmpeg) and
 `~/.local/sar-sysroot` (fonts, fontconfig, Chromium libs). Without `FONTCONFIG_FILE`, text measures
-0 px and captions wrap wrongly.
+0 px and captions wrap wrongly. `SAR doctor` checks the real binaries, launches headless Chromium,
+checks local Piper/espeak, optional faster-whisper, asset-library JSON and disk, and prints a fix
+line for anything missing. In this VM, restore dependencies with `npm ci` and
+`npx playwright install chromium` after a workspace reset.
 
 ## Verifying a change
 
 There is no unit-test suite. Verify with the smallest thing that proves the behaviour:
 
-1. `node bin/sar.mjs selftest` — every sample script through analysis and direction in both
-   orientations, then `node bin/sar.mjs --check samples/fox-and-star.txt` — analysis and plan, no render.
+1. `node bin/sar.mjs doctor` and `node bin/sar.mjs selftest` — every dependency, every sample
+   script through analysis and direction in both orientations, plus real Piper/espeak/QC checks.
 2. `node bin/sar.mjs --stills 4,12 samples/fox-and-star.txt` — composition, rig and captions in ~20 s.
 3. A full render in one orientation, then read `renders/qc-*.json` and `renders/review-*.txt`.
 4. For a change that touches both layouts, render `-H` and `-V` of the same short script.
@@ -117,4 +130,11 @@ poll the log, and kill only the PID you started. Never kill by pattern.
   viseme timing inside a word is spread evenly because espeak gives no per-phoneme timestamps.
 - On the held frame the camera moves by one affine warp of the drawn frame; set parallax and
   captions follow that warp on that single frame, not on their own layers.
-- Eight puppet kinds (human, rabbit, fox, bird, mouse, star, turtle, gecko) and seven sets (paper, night, meadow, forest, sky, snow, desert). A new kind or set is code in `lib/scene/`, not only an asset file.
+- Eight puppet kinds (human, rabbit, fox, bird, mouse, star, turtle, gecko) and seven six-layer sets (paper, night, meadow, forest, sky, snow, desert). A new kind or set needs art code in `lib/scene/`, not only an asset file; a set's palette and layer depths are data.
+- Word times come from local faster-whisper when installed, otherwise from a letter-based estimate;
+  `SAR doctor` reports which is active. Lip sync uses espeak-ng visemes (or the rule fallback), not
+  waveform alignment. Phone or multi-browser playback is not tested; QC plays in one headless Chromium.
+- Full renders are CPU-bound and can take several minutes; run long jobs detached and poll the log.
+  A fresh 63.8 s demo takes about 6–8 minutes per pair with 6 workers on this machine. Media is not
+  delivered to any paid service; default delivery is the public gofile link or local files under
+  `pieces/`.

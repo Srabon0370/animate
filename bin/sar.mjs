@@ -25,6 +25,8 @@ import { fingerprint, readRun, writeRun, sha256File, cachedRender } from '../lib
 import { runQC, writeQC, dialogueChecks } from '../lib/qc.mjs';
 import { enrichVoice, LIP_SHAPES } from '../lib/phonemes.mjs';
 import { repairScenes, sceneWindows, scenesForTimes } from '../lib/repair.mjs';
+import { compactResult, errorResult } from '../lib/result.mjs';
+import { doctor } from '../lib/doctor.mjs';
 
 const USAGE = `SAR — script animation render
 
@@ -34,11 +36,16 @@ const USAGE = `SAR — script animation render
   SAR -V -H <script>       both formats in one run, one narrator
   SAR assets [query]       search the asset library (characters, places, props, rigs, actions)
   SAR assets --merge       fold duplicate character files into one design per name
-  SAR selftest             check every sample script, the library and the Phase 3 voice/QC path, no render (~5s)
+  SAR doctor               check every dependency and print a fix for anything missing
+  SAR new <name>           scaffold projects/<name>/story.txt and project.json
+  SAR selftest             check every sample script, the library and the Phase 3 voice/QC path, no render (~4s)
   SAR share <piece dir>    re-upload an already-rendered piece
 
 options
-  --json             one line of JSON on stdout, progress on stderr (for agents)
+  --json             compact one-line JSON result on stdout, progress on stderr (for agents)
+  --json-full        old full JSON payload on stdout (plan, cast, scenes, timings)
+  --title <text>     with new: the title for the scaffolded story
+  --force            with new: overwrite an existing project folder
   --plan             print the director's shot plan (what to change before rendering)
   --plan-file <f>    override shots from a JSON plan before rendering
   --check            parse the script and print the shot plan + warnings, no render (~0.1s)
@@ -65,7 +72,7 @@ options
   --tts <mode>       auto (Edge with local Piper fallback), edge (online only), or piper (offline)
   --no-voice         render silent (the score alone)`;
 
-const VALUED = new Set(['format', 'style', 'bpm', 'name', 'workers', 'cap-scale', 'voice', 'tts', 'stills', 'kind', 'repair', 'plan-file', 'encode']);
+const VALUED = new Set(['format', 'style', 'bpm', 'name', 'workers', 'cap-scale', 'voice', 'tts', 'stills', 'kind', 'repair', 'plan-file', 'encode', 'title']);
 const TTS_MODES = ['auto', 'edge', 'piper'];
 const normalizeTts = (raw) => {
   const mode = String(raw ?? process.env.SAR_TTS ?? 'auto').toLowerCase();
@@ -112,16 +119,16 @@ setupPath();
 // a closed pipe (`SAR assets | head`) is a normal end of output, not a crash
 process.stdout.on('error', (e) => { if (e.code === 'EPIPE') process.exit(0); });
 
-const asJson = has('json');
+const asJson = has('json') || has('json-full');
 const verbose = has('verbose');
 // with --json nothing but the result may reach stdout: a caller reads the whole stream
 const log = (s) => (asJson ? process.stderr : process.stdout).write(`${asJson ? '' : 'sar  '}${s}\n`);
 const elapsed = (t0) => `${((Date.now() - t0) / 1000).toFixed(1)}s`;
 const mb = (n) => `${(n / 1e6).toFixed(1)} MB`;
 
-function finish(payload, human) {
+function finish(payload, human, compact = null) {
   if (asJson) {
-    process.stdout.write(JSON.stringify(payload) + '\n');
+    process.stdout.write(JSON.stringify(has('json-full') ? payload : (compact || payload)) + '\n');
     return;
   }
   human(payload);
@@ -408,6 +415,65 @@ async function main() {
     });
   }
 
+  if (positionals[0] === 'doctor') {
+    const res = await doctor();
+    if (!res.ok) process.exitCode = 1;
+    return finish(res, (p) => {
+      log('SAR doctor — dependency check');
+      for (const c of p.checks) log(`${c.status.toUpperCase().padEnd(4)}  ${c.id.padEnd(12)} ${c.detail}`);
+      if (p.problems.length) log(`${p.problems.length} problem(s): ${p.problems.join(' | ')}`);
+      else if (p.warnings.length) log(`ready; ${p.warnings.length} optional warning(s)`);
+      else log('ready — every dependency passed');
+      for (const c of p.checks) if (c.fix && c.status !== 'pass') log(`  fix ${c.id}: ${c.fix}`);
+    });
+  }
+
+  if (positionals[0] === 'new') {
+    const rawName = positionals[1];
+    if (!rawName) throw new Error('usage: SAR new <name> [--title "..."] [--format 16:9|9:16] [--voice andrew] [--tts auto|edge|piper] [--force]');
+    const name = slugify(rawName);
+    if (!name || name === 'x') throw new Error('project name needs at least one letter or digit');
+    const title = String(opt('title', rawName.replace(/[-_]+/g, ' ').replace(/\b\w/g, (c) => c.toUpperCase()))).replace(/\s+/g, ' ').trim();
+    const rawFormat = String(opt('format', '16:9'));
+    const format = normalizeFormat(rawFormat);
+    if (!format) throw new Error(`unknown format "${rawFormat}" (use 16:9 or 9:16)`);
+    const voice = String(opt('voice', 'andrew'));
+    const ttsRaw = opt('tts', process.env.SAR_TTS || 'auto');
+    const tts = normalizeTts(ttsRaw);
+    if (!tts) throw new Error(`unknown --tts mode "${ttsRaw}" (use auto, edge or piper)`);
+    const bpm = Number(opt('bpm', 120));
+    if (!Number.isFinite(bpm) || bpm < 40 || bpm > 300) throw new Error(`bpm must be between 40 and 300 (got "${opt('bpm', 120)}")`);
+    const dir = path.join(ROOT, 'projects', name);
+    if (fs.existsSync(dir) && !has('force')) throw new Error(`projects/${name} already exists (pass --force to overwrite)`);
+    fs.mkdirSync(dir, { recursive: true });
+    const storyRel = `projects/${name}/story.txt`;
+    const configRel = `projects/${name}/project.json`;
+    const story = [
+      `title: ${title}`, `name: ${name}`, 'style: cut-paper', `bpm: ${bpm}`, `format: ${format}`,
+      `voice: ${voice}`, `tts: ${tts}`, '',
+      'A small rabbit wakes in a quiet meadow at dawn.',
+      'Rabbit: "Today I will find the tallest flower in the field."',
+      'The rabbit hops through the grass, past a grey rock and a red mushroom.',
+      'A bright bird lands on a tree and sings a soft song.',
+      'Bird: "Follow the warm light," the bird says.',
+      'The rabbit runs toward the forest as the sky turns gold.',
+      'Even a small step can begin a bright story.', '',
+    ].join('\n');
+    const config = {
+      name, title, script: 'story.txt', style: 'cut-paper', bpm, format, voice, tts,
+      created: new Date().toISOString().slice(0, 10),
+      commands: {
+        wide: `node bin/sar.mjs -H ${storyRel}`, vertical: `node bin/sar.mjs -V ${storyRel}`,
+        both: `node bin/sar.mjs -H -V ${storyRel}`, check: `node bin/sar.mjs --check ${storyRel}`,
+      },
+    };
+    fs.writeFileSync(path.join(dir, 'story.txt'), story);
+    fs.writeFileSync(path.join(dir, 'project.json'), JSON.stringify(config, null, 2) + '\n');
+    const next = config.commands.check;
+    return finish({ ok: true, name, title, project: `projects/${name}`, story: storyRel, config: configRel, format, voice, tts, next },
+      (p) => { log(`created ${p.story}`); log(`created ${p.config}`); log(`next: ${p.next}`); log(`render: node bin/sar.mjs -H -V ${p.story} --no-publish`); });
+  }
+
   if (positionals[0] === 'assets') {
     ensureStudioDefaults();
     // one design per name: fold the duplicates an older rule left behind
@@ -463,7 +529,7 @@ async function main() {
   const charBundle = bundle({ story, piece: slug });
   const dir = path.join(ROOT, 'pieces', slug);
   const voiceName = opt('voice', parsed.meta.voice || 'andrew');
-  const ttsRaw = opt('tts', process.env.SAR_TTS || 'auto');
+  const ttsRaw = opt('tts', process.env.SAR_TTS || parsed.meta.tts || 'auto');
   const ttsMode = normalizeTts(ttsRaw);
   if (!ttsMode) throw new Error(`unknown --tts mode "${ttsRaw}" (use auto, edge or piper)`);
   const voiceOn = !has('no-voice');
@@ -865,8 +931,13 @@ async function main() {
     timings: { analysisMs: stage.analysisMs, narrationMs: stage.narrationMs },
     tookMs: Date.now() - t0,
   };
-  writeRun(dir, { ...run, tookMs: payload.tookMs });
-
+  payload.resultFile = `${payload.piece}/renders/result.json`;
+  const compact = compactResult(payload);
+  try {
+    fs.mkdirSync(path.join(dir, 'renders'), { recursive: true });
+    fs.writeFileSync(path.join(dir, 'renders', 'result.json'), JSON.stringify(compact, null, 1) + '\n');
+  } catch { /* the run.json below still carries the full record */ }
+  writeRun(dir, { ...run, tookMs: payload.tookMs, resultFile: payload.resultFile, result: compact });
 
   finish(payload, (p) => {
     for (const r of p.formats) {
@@ -875,14 +946,14 @@ async function main() {
       log(`  sha256 ${r.sha256}`);
       if (r.download) log(`  download ${r.download}`);
     }
-    log(`result ${path.join(p.piece, 'renders/run.json')}  ${elapsed(t0)}`);
+    log(`result ${p.resultFile || path.join(p.piece, 'renders/run.json')}  ${elapsed(t0)}`);
     for (const w of p.warnings) log(`warning: ${w}`);
-  });
+  }, compact);
 }
 
 main().catch((e) => {
   if (asJson) {
-    process.stdout.write(JSON.stringify({ ok: false, error: e.message }) + '\n');
+    process.stdout.write(JSON.stringify(errorResult(e)) + '\n');
     console.error(`sar: ${e.message}`);
   } else {
     console.error(`sar: ${e.message}`);

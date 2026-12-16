@@ -7,19 +7,23 @@ word times, music, foley, ambience, a measured quality pass, and an MP4 in eithe
 One command runs the whole thing. There is no storyboard to approve and no agent needed in the loop.
 
 ```bash
+SAR doctor             # check every dependency and print a fix for anything missing
+SAR new my-story       # scaffold projects/my-story/story.txt + project.json
 SAR story.txt          # horizontal 16:9, 1920x1080 — the default
 SAR -H story.txt       # horizontal, same as above
 SAR -V story.txt       # vertical 9:16, 1080x1920
 SAR -H -V story.txt    # both orientations from one narrator
+SAR --json story.txt   # compact JSON result (also saved as renders/result.json)
 ```
 
 ## Install
 
 ```bash
-npm install
+npm ci
 npx playwright install chromium          # the tools draw with a headless browser
 python3 scripts/sar-browser-deps.py      # no-root VM: fonts, fontconfig, static ffmpeg in ~/.local
 python3 scripts/sar-piper.py             # optional offline Piper voices in ~/.local/share/sar
+node bin/sar.mjs doctor                  # prove every dependency and print a fix for anything missing
 ```
 
 On a normal desktop with ffmpeg, fontconfig and a handwriting font installed, the Python step is not
@@ -69,7 +73,7 @@ their body is doing, and how the camera sees it**.
 SAR story.txt --check         # plan, cast, scenes, timing, warnings; no render (~0.1 s)
 SAR story.txt --plan          # the director's plan and the emotional arc
 SAR story.txt --stills 4,12   # draw those seconds as a contact sheet (~20 s, no video)
-SAR selftest                  # samples, both orientations, Phase 3 voice/phoneme/QC checks, no render (~3 s)
+SAR selftest                  # 11 samples, both orientations, real Phase 3 voice/phoneme/QC checks, no render (~4 s)
 SAR assets fox                # search the library
 ```
 
@@ -116,7 +120,9 @@ requested seconds side by side, so composition and continuity can be inspected b
     beside the review. A defect that a clean re-encode can fix is fixed once, automatically, then
     re-measured.
 11. **Deliver** (`lib/deliver.mjs`) — uploads the MP4 to gofile and prints a link that downloads in a
-    phone browser. `--no-publish` skips it.
+    phone browser. `--no-publish` skips it. Every render also writes
+    `renders/result.json` (compact status, paths, duration, review/QC and counts) and
+    `renders/run.json` (full record).
 
 ## Story arc and camera
 
@@ -327,7 +333,8 @@ Statuses are `pass`, `warn`, `fail`. Two repairs run before a film is called fai
   re-rendered (`lib/repair.mjs`). The new frames are spliced back between the untouched neighbours and
   the audio stream is copied, so cuts, music and lip sync keep their exact timing. The review then runs
   again over the spliced film, so a repaired film gets the same complete check set as a fresh render
-  (28 checks, `review` among them) and a defect the splice introduced cannot ship unchecked.
+  (30 checks, `review` among them; older stored records may show 28) and a defect the splice
+  introduced cannot ship unchecked.
 - Anything else a clean encode can fix (wrong dimensions, missing audio, duration drift, a file
   the browser refuses to play) triggers **one** re-export and a re-measure.
 
@@ -360,7 +367,8 @@ pieces/<name>/
   renders/poster-<w>x<h>.jpg    a payoff frame
   renders/review-<w>x<h>.txt    the measured review
   renders/qc-<w>x<h>.json       every check, with detail
-  renders/run.json              the machine-readable result of the last run
+  renders/result.json           compact machine-readable result (status, paths, duration, QC)
+  renders/run.json              the full machine-readable result of the last run
   storyboard.png                one frame per beat with its note
   renders/captions.srt          sidecar captions for a player (same words, same times)
   renders/captions.vtt          the same captions as WebVTT
@@ -369,9 +377,16 @@ pieces/<name>/
   index.html                    the built piece (regenerated; do not hand-edit)
 ```
 
-`--json` prints one object on stdout and sends progress to stderr. `ok` is false when text, review or
-QC failed. `cached: true` means nothing that decides the picture changed and the file on disk was
-re-used; `--fresh` forces a render.
+`--json` prints the compact result (the same object as `renders/result.json`) on stdout and sends
+progress to stderr; `--json-full` prints the older full payload with plan, cast, scenes and timings.
+`ok` is false when text, review or QC failed. `cached: true` means nothing that decides the picture
+changed and the file on disk was re-used; `--fresh` forces a render. `SAR doctor` runs real
+dependency checks (Node, ffmpeg/ffprobe, Playwright and headless Chromium launch, fonts, Edge package,
+local Piper models, espeak phonemes, optional faster-whisper, asset-library JSON/writability, disk)
+and prints a fix line for anything missing; `--json doctor` returns the same checks as data. `SAR
+new <name>` creates `projects/<name>/story.txt` with valid front matter and `project.json` with the
+run commands; `--force` overwrites, and `--title`, `--format`, `--voice`, `--tts`, `--bpm` set the
+config.
 
 ```bash
 SAR share pieces/<name>        # re-upload an existing render
@@ -384,7 +399,10 @@ SAR share pieces/<name>        # re-upload an existing render
 --plan               print the director's plan
 --plan-file <f>      override shots before rendering
 --stills <t[,t]>     draw those seconds as a contact sheet, no video
---json               one JSON object on stdout
+--json               compact one-line JSON result on stdout (renders/result.json)
+--json-full          full JSON payload on stdout (plan, cast, scenes, timings)
+--title <text>       with `new`: title for the scaffolded story
+--force              with `new`: overwrite an existing project folder
 --fresh              ignore the cached render
 --repair             check each delivered film and fix only the film that broke
 --repair <n[,n]>     re-render those scenes of the cached film (numbered from 1, as on the
@@ -654,6 +672,37 @@ What this run exposed and what was fixed for it:
 - `sun` was listed as a prop but drawn by the set, so a story that said "sun" created a prop that
   never appeared. It is no longer a prop.
 
+## A sixth film: 64 s dialogue demo, measured
+
+`samples/lantern-steps.txt` — **The Lantern of Little Steps** — is the Phase 6 demo: 15 beats, 8
+dialogue lines (53%), 161 words, three new speaking characters (Tobin the fox, Mira the girl, Pip
+the turtle) and six scenes across meadow, forest, snow, desert, night and meadow. It was rendered
+with the documented command, both orientations in one fresh process:
+
+```bash
+node bin/sar.mjs -H -V --no-publish --fresh --workers 6 \
+  --name lantern-steps samples/lantern-steps.txt
+```
+
+| format | duration | frames | bytes | sha256 | review | QC |
+|---|---|---|---|---|---|---|
+| 16:9 — 1920×1080 | 64.2917 s | 1543 | 27,228,887 | `8864e726…83637` | PASS | PASS 30/30 |
+| 9:16 — 1080×1920 | 64.2917 s | 1543 | 26,910,021 | `1778b0ff…8d72b` | PASS | PASS 30/30 |
+
+The pair took 773.5 s wall with 6 workers (9:16 289.5 s, 16:9 423.1 s). Voice 64.274 s, 161/161
+words with espeak visemes; 3 speakers + narrator on four distinct local Piper models
+(`en_GB-alan-medium`, `en_US-joe-medium`, `en_US-lessac-medium`, `en_US-ryan-high`). Review PASS:
+all cuts on the grid, 161 words ≤ 3.5 words/s, 0 dead beats, story arc 3/3 (low line 4, turn line
+5, light 0.18–1.00). Audio −14.5 LUFS, 3.8 LU range, −1.5 dBFS peak. Text check PASS with 0
+cut-off/overlap. Both films played to `ended` in headless Chromium with no MediaError, 0 stalls,
+0 waits, monotonic clock. QC had 0 warnings in both orientations.
+
+No visual or audio defect was found, so no scene was re-rendered. A cached `--json` run returned
+the compact result with both formats `cached: true` in 195 ms; a later cached `--json-full` check
+took 248 ms and refreshed `renders/result.json` in its cached state. The full story, cast, measured
+stages, fixed tooling bug (`--json-full` JSON mode) and honest limits are in
+[`PHASE6.md`](PHASE6.md). Phase 5 tooling is in [`PHASE5.md`](PHASE5.md).
+
 ## Playback, measured
 
 Decoding with ffmpeg proves the bytes are a valid H.264/AAC stream; it does not prove a browser will
@@ -702,7 +751,8 @@ the 21 s 16:9 lantern film stops at 11.40 s of 21.08 s. A clean film of each len
 reports `played to ended … final 9.46s` / `21.08s` with 0 stalls and 0 waits.
 
 The stored `qc-*.json` records for the older pieces predate this change; a fresh run rewrites them
-with the full play. A full run writes 28 checks, `playback` among them.
+with the full play. A full run writes 30 checks, `playback` among them (older stored records from
+previous phases may show 23–28).
 
 ### A delivered film that broke, and the repair
 
@@ -771,11 +821,12 @@ left broken.
 |---|---|
 | text measures 0 px, captions overlap | fontconfig is not pointing at the fonts. Run `python3 scripts/sar-browser-deps.py`, or set `FONTCONFIG_FILE` to a fonts.conf that includes a handwriting font. |
 | `ffmpeg: command not found` | install ffmpeg, or run the Python setup which puts a static build in `~/.local/sar-bin`; `lib/render.mjs` adds it to `PATH`. |
-| `Cannot find module 'playwright'` | dependencies were removed (a fresh clone or a recycled VM). Run `npm ci` and `npx playwright install chromium` again. |
+| `Cannot find module 'playwright'` | dependencies were removed (a fresh clone or a recycled VM). Run `node bin/sar.mjs doctor`; then `npm ci` and `npx playwright install chromium`. |
+| need to know what is missing before a render | run `node bin/sar.mjs doctor` (or `node bin/sar.mjs --json doctor`); it launches Chromium, checks ffmpeg/ffprobe, fonts, TTS/Piper, espeak, optional faster-whisper, assets and disk, and prints a fix line per finding. |
 | all captions measure 0 px after a VM restart | the font sysroot is gone with the old home. Run `python3 scripts/sar-browser-deps.py` once; it is repeatable and skips what exists. |
 | narrator skipped / one take failed | the free Edge endpoint is flaky; retries are built in. With Piper installed (`python3 scripts/sar-piper.py`) a failed line falls back to a local Piper voice; without it, a character take falls back to the narrator and the film still renders (silent only if every take fails). Re-run; takes are cached. |
 | offline render needed | install the local voices once with `python3 scripts/sar-piper.py`, then run with `--tts piper`. `--tts auto` already falls back to them per line. |
-| a render takes longer than the shell allows | it is CPU-only. Render one orientation at a time, lower `--workers` on a small machine, and run it detached with the log in a file, then poll the log. |
+| a render takes longer than the shell allows | it is CPU-only. A 64 s pair took 773.5 s (~13 min) with 6 workers here. Render one orientation at a time, lower `--workers` on a small machine, and run it detached with the log in a file, then poll the log. |
 | captions overflow | `--check` shows density; split the line. The build also shrinks captions and retries automatically. |
 | a line sounds rushed | the narrator measures every take and re-reads a fast line slower by itself. If it still feels fast, shorten the line: the review flags any line above 3.5 words/s. |
 | a character looks wrong | inspect `assets/characters/<kind>/<id>.json`, adjust `palette`/`scale`, delete the entry to get a fresh design, or override the shot with `--plan-file`. |

@@ -12,6 +12,8 @@
     "sar": "node bin/sar.mjs",
     "check": "node bin/sar.mjs --check samples/fox-and-star.txt",
     "assets": "node bin/sar.mjs assets",
+    "doctor": "node bin/sar.mjs doctor",
+    "selftest": "node bin/sar.mjs selftest",
     "setup": "python3 scripts/sar-browser-deps.py",
     "piper": "python3 scripts/sar-piper.py"
   },

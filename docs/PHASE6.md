@@ -1,0 +1,136 @@
+# Phase 6 — dialogue-heavy demo, measured
+
+Phase 6 is done: a new 15-beat story exercised the full pipeline in both orientations, passed text
+check, measured review and 30/30 QC, and both files played to `ended` in headless Chromium.
+
+## The story
+
+`samples/lantern-steps.txt` — **The Lantern of Little Steps** — was written for this phase and does
+not reuse `paper-garden`. It has 15 beats, 161 spoken words, 8 dialogue lines (53% of beats), three
+new named speaking characters, and six scenes:
+
+| beat | set | shot | action | speaker | what happens |
+|---|---|---|---|---|---|
+| 1 | meadow | stage | idle | narrator | Mira, Tobin and a red mushroom wake in the sun |
+| 2 | meadow | close | talk | Mira | “I will find the hidden lantern today.” |
+| 3 | forest | path | walk | narrator | Mira walks past grass, a flower and a tree |
+| 4 | forest | close | talk | Tobin | “I saw a golden lantern fall beyond the dark forest.” |
+| 5 | forest | wide | talk | Mira | “Then we must follow it before the sun sets!” |
+| 6 | forest | close | talk | Tobin | “Come on! I know a path through the trees.” |
+| 7 | forest | path | run | narrator | Mira runs with Tobin past a bush and mushroom |
+| 8 | snow | wide | look | narrator | Pip the turtle looks up from a cold snowy path |
+| 9 | snow | close | talk | Pip | “I am slow, but I know the snowy path.” |
+| 10 | snow | wide | talk | Tobin | “Climb on my back, Pip! We will make it together.” |
+| 11 | desert | path | walk | narrator | Mira, Tobin and Pip walk past a green cactus |
+| 12 | night | wide | idle | narrator | they find the lantern glowing beneath the night sky |
+| 13 | night | close | talk | Pip | “Even slow steps can carry a light home.” |
+| 14 | night | wide | talk | Mira | “Let us bring it home before morning!” |
+| 15 | meadow | payoff | idle | narrator | at dawn they set the lantern in the bright meadow |
+
+The analysis produced the cast from the script with no hand edits:
+
+- **Tobin** — new `fox` character (`fox-tobin`, fur `#e0864a`), voice mapped to Piper
+  `en_GB-alan-medium`;
+- **Mira** — new `human` character (`mira`, purple tunic, yellow accent and hat), voice mapped to
+  Piper `en_US-joe-medium`;
+- **Pip** — new `turtle` character (`turtle-pip`, olive domed shell), voice mapped to Piper
+  `en_US-lessac-medium`;
+- narrator — `en_US-ryan-high`.
+
+Four distinct local Piper models; the three speakers are distinct from each other and from the
+narrator (`dialogue-voices` pass). No existing character design was changed. The run created three
+new character records and their tags; `SAR assets tobin`, `mira` and `pip` find them for reuse.
+
+The script front matter sets `tts: piper`, so the offline mode came from the script itself. The run
+also exercised the new Phase 5 tooling: `samples/lantern-steps.txt` was authored while scaffolding
+and front matter were being finished, and the final command was the documented one-liner.
+
+## Command and measured output
+
+```bash
+node bin/sar.mjs -H -V --no-publish --fresh --workers 6 \
+  --name lantern-steps samples/lantern-steps.txt
+```
+
+Fresh render on this machine, one process, one narrator timeline:
+
+| format | duration | frames | bytes | sha256 | review | QC |
+|---|---|---|---|---|---|---|
+| 16:9 — 1920×1080 | 64.2917 s | 1543 | 27,228,887 | `8864e726f1fa37fcd164b663a87fa1cd8a73076e2bcbb8cb47878b7d0bc83637` | PASS | PASS 30/30 |
+| 9:16 — 1080×1920 | 64.2917 s | 1543 | 26,910,021 | `1778b0ff4021fd1a7d53f62fcb6db9790e4c20ce089f31111d9913728cb8d72b` | PASS | PASS 30/30 |
+
+The pair took **773.5 s** wall (12 min 53.5 s) at 24 fps with 6 workers:
+
+| stage | 9:16 | 16:9 |
+|---|---|---|
+| analysis | 0.1 s | — |
+| narration | 60.4 s (37 new takes, 4 lines kept at base pace) | — |
+| frames | 113.1 s | 123.8 s |
+| encode | 26.4 s | 96.9 s |
+| QC (including playback) | 77.6 s | 115.7 s |
+| format total | 289.5 s | 423.1 s |
+
+The voice timeline is **64.274 s**, 15 lines, 161 words; phoneme lip sync covers **161/161 words**
+from espeak. Both encoded files are H.264 at 24 fps with AAC stereo 48 kHz. Text check passed with
+**0 cut-off/overlap, 0 in the safe zone** in both orientations. Audio measured **−14.5 LUFS
+integrated, 3.8 LU range, −1.5 dBFS true peak** in both; the review's story arc passed 3/3 rules
+(down then up, low at line 4, turn at line 5, light 0.18–1.00), narration density passed
+(161 words, ≤ 3.5 words/s, no overlaps), word hits passed (≤ 2 frames from a cut), and
+`cut-lead`, `audio-fit`, `set-agreement` all passed.
+
+Playback QC for both films:
+
+```text
+1080x1920: played to ended, 1080x1920, play() resolved, no MediaError, 0 stall(s), 0 wait(s), clock monotonic, final 64.29s (66.6s)
+1920x1080: played to ended, 1920x1080, play() resolved, no MediaError, 0 stall(s), 0 wait(s), clock monotonic, final 64.29s (92.1s)
+```
+
+The QC files are `pieces/lantern-steps/renders/qc-1080x1920.json` and
+`qc-1920x1080.json`; the review files are `review-1080x1920.txt` and `review-1920x1080.txt`. The
+storyboard and poster were viewed: the same Tobin, Mira and Pip appear across meadow, forest, snow,
+desert, night and meadow; all 15 captions are complete on the poster and storyboard panels; the
+desert, night lantern, snow and forest scenes each keep their six-layer paper sets; no broken,
+empty or mismatched scene was found.
+
+## Defects and repair
+
+No visual or audio defect was found in the fresh film: QC 30/30 with 0 warnings, review PASS, text
+check PASS. Therefore no scene was re-rendered and no repair was needed. The scene-repair path is
+covered by the earlier Phase 2/3 proof; it was not triggered here.
+
+One Phase 5 tooling defect was found and fixed during verification, before the final selftest:
+`--json-full` was not treated as JSON mode, so progress lines mixed into stdout. `bin/sar.mjs` now
+sets JSON mode for either `--json` or `--json-full`; a cached `--json-full` run returned a clean
+single JSON object with the full keys (`plan`, `cast`, `scenes`, `formats`, `timings`). This was a
+CLI-only fix and did not change the rendered picture or invalidate the cache.
+
+After the fresh pair, a cached `--json -H -V --no-publish` run took **195 ms** and returned the
+compact result with both formats `cached: true`, `qc PASS`, `qcPassed: 30`, `qcTotal: 30`,
+`qcWarnings: 0`. This proved the compact result path on the real piece. A later cached
+`--json-full` check took **248 ms**, returned the full payload keys, and was the last writer of
+`renders/result.json` (`cached: true`, `tookMs: 248`) and `renders/run.json`. The fresh per-format
+tookMs values (289,554 ms and 423,220 ms) remain in `run.json` under `formats`; the fresh stage
+timings are the ones captured from the 773.5 s log and recorded in the tables above. The media
+files, sizes and hashes in `result.json` match the fresh outputs.
+
+## Honest limitations
+
+These remain as documented, not hidden:
+
+- Lip sync is viseme-based (espeak-ng or rule phonemes) inside estimated or optional faster-whisper
+  word times; it is not waveform/audio forced alignment. faster-whisper is optional and was absent
+  here (`SAR doctor` warns), so word boundaries use the built-in estimate while phoneme lip sync
+  still works.
+- Piper repeats one native model and bends rate for emotion rather than applying Edge's Hz pitch
+  offset; each speaker gets a distinct available model. Edge TTS is free but online and unofficial;
+  `--tts piper` is the offline reliable path.
+- The story analysis is deterministic keyword/emotion/verb reading, not a language model; a script
+  that needs a different shot is overridden with `--plan-file`.
+- Camera move is one affine warp of the held frame, so set parallax and captions follow that warp;
+  puppets animate on 2s, camera at 24 fps.
+- New puppet kinds or sets require art code in `lib/scene/`; palettes, layers, voices, props and
+  assets are data files.
+- Delivery in this repo remains local files under `pieces/` plus optional `gofile` upload via
+  `SAR share`; a GitHub Release uploader was not added (no release target/token was configured for
+  this mission). The rendered MP4s, posters, storyboards, review and QC records are all local.
+- Playback is verified in one headless Chromium; phone and multi-browser playback is not tested.

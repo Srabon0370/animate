@@ -1,0 +1,31 @@
+{
+  "id": "fox-tobin",
+  "name": "Tobin",
+  "aliases": [
+    "tobin",
+    "fox",
+    "the fox"
+  ],
+  "kind": "fox",
+  "piece": "lantern-steps",
+  "palette": {
+    "fur": "#e0864a",
+    "furDark": "#c26b36",
+    "cream": "#fff1dc",
+    "ear": "#3a2a24"
+  },
+  "look": null,
+  "voice": {
+    "name": "en-GB-RyanNeural",
+    "rate": "+3%",
+    "pitch": "+10Hz"
+  },
+  "scale": 1,
+  "hat": "none",
+  "tags": [
+    "fox",
+    "lantern-steps"
+  ],
+  "created": "2026-12-16",
+  "notes": "fox puppet; RyanNeural voice"
+}

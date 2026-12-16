@@ -1,0 +1,22 @@
+title: The Lantern of Little Steps
+name: lantern-steps
+style: cut-paper
+bpm: 120
+voice: andrew
+tts: piper
+
+Mira the girl wakes in a sunny meadow beside a red mushroom and Tobin the fox.
+Mira: "Good morning, Tobin! I will find the hidden lantern today."
+Mira walks through the tall grass, past a flower and a tall tree.
+Tobin: "I saw a golden lantern fall beyond the dark forest," Tobin says.
+Mira: "Then we must follow it before the sun sets!"
+Tobin: "Come on! I know a path through the trees."
+Mira runs through the forest with Tobin, past a bush and mushroom.
+Pip the turtle looks up from a cold snowy path.
+Pip: "I am slow, but I know the snowy path," Pip says softly.
+Tobin: "Climb on my back, Pip! We will make it together."
+Mira, Tobin, and Pip walk into the desert, past a green cactus.
+Mira, Tobin, and Pip find the lantern glowing beneath the night sky.
+Pip: "Tobin, even slow steps can carry a light home," Pip says warmly.
+Mira: "Let us bring it home before morning!"
+At dawn, Mira, Tobin, and Pip set the lantern in the bright meadow.

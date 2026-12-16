@@ -1,30 +1,53 @@
-# TODO — phases after Phase 4
+# TODO — mission status
 
-Phase 1 (speed, draft, 60 s scripts) is done; see [`PHASE1.md`](PHASE1.md).
-Phase 2 (animation and motion) is done; see [`PHASE2.md`](PHASE2.md).
-Phase 3 (dialogue and voices) is done; see [`PHASE3.md`](PHASE3.md).
-Phase 4 (environment depth) is done; see [`PHASE4.md`](PHASE4.md).
+All six phases are done:
 
-Remaining work, in order:
+- Phase 1 (speed, draft, 60 s scripts) — [`PHASE1.md`](PHASE1.md)
+- Phase 2 (animation and motion) — [`PHASE2.md`](PHASE2.md)
+- Phase 3 (dialogue and voices) — [`PHASE3.md`](PHASE3.md)
+- Phase 4 (environment depth) — [`PHASE4.md`](PHASE4.md)
+- Phase 5 (compact result, `SAR doctor`, `SAR new`, docs) — [`PHASE5.md`](PHASE5.md)
+- Phase 6 (new 64 s dialogue-heavy demo, both orientations, QC/playback) — [`PHASE6.md`](PHASE6.md)
 
-1. **Result and tooling** — compact JSON result, `SAR doctor`, `SAR new`, AGENTS.md update.
-2. **Delivery and demo** — local/GitHub Release delivery, a new 60 s story with 3+ new characters
-   and majority dialogue, final verification.
+The completion bar was met with a fresh render, not a claim:
 
-Known limits from earlier phases:
+- `samples/lantern-steps.txt`: 15 beats, 8 dialogue lines, 3 new speaking characters (Tobin the
+  fox, Mira the girl, Pip the turtle), 6 scenes.
+- `pieces/lantern-steps/renders/share-1920x1080.mp4` and `share-1080x1920.mp4`: 64.2917 s, 1543
+  frames, H.264 24 fps + AAC stereo 48 kHz; review PASS, QC 30/30 with 0 warnings, both played to
+  `ended` in headless Chromium; 27,228,887 and 26,910,021 bytes.
+- `renders/result.json` and `--json` return the compact result; `--json-full` keeps the old full
+  payload. `SAR doctor` reports real dependency checks with fixes; `SAR new` scaffolds a valid
+  project. Selftest plans all 11 sample scripts and runs the real Phase 3 checks.
+
+Optional future work (not required by the mission completion bar):
+
+- **Delivery:** local outputs under `pieces/` and optional `gofile` upload via `SAR share` are the
+  delivery paths. A GitHub Release uploader was not added because no release repo/token was
+  configured for this mission; attach the MP4s with `gh release create` or another uploader if a
+  release destination is wanted.
+- **Voice/ASR:** install `faster-whisper` for ASR word boundaries (`SAR doctor` warns when absent);
+  add more local Piper voices or a non-Piper TTS provider behind the same replaceable interface.
+- **Art:** add new puppet kinds or sets in `lib/scene/` (data-only changes cover palette, props,
+  layers, voices and asset records).
+- **Playback matrix:** automated playback is one headless Chromium; test real phones and other
+  browsers before a broad release.
+
+Known limits carried forward:
 
 - Default review skips contact sheets to save time; run review with `--full-review` to draw them.
 - Draft audio is the voice track only; the synthesized score is skipped.
 - JPEG q95 + `veryfast` encoding gives SSIM 0.985 against the PNG + `slow` baseline.
-- Phase 2 camera warp moves the whole held frame by one affine transform; set parallax and
-  captions follow that warp on the held frame.
-- Piper repeats the native voice model for pitch instead of applying Edge's Hz offset; rate and
-  emotion still bend the local take, and each speaking character gets a different model when the
-  installed set allows it.
-- `SAR selftest` covers the Phase 3 surface: `--tts auto|edge|piper` parsing and validation, a
-  real local Piper take, real espeak visemes through `scripts/sar-phonemes.py`, and both
-  `dialogue-voices` and `phonemes` QC checks on good and broken input. It also plans all 10 samples,
-  including the Phase 4 `paper-garden.txt` sample (about 3.6 s, no video render).
+- Camera warp moves the whole held frame by one affine transform; set parallax and captions follow
+  that warp on the held frame; puppets animate on 2s, camera at 24 fps.
+- Piper repeats the native voice model and bends rate instead of applying Edge's Hz pitch offset;
+  rate and emotion still bend the local take, and each speaking character gets a different model
+  when the installed set allows it.
+- Lip sync uses phonemes/visemes inside word times, not waveform forced alignment.
+- Edge TTS is free but online and unofficial; Piper is the local fallback and the reliable offline
+  mode.
 - Every place has six parallax layers (`sky`, `far`, `distant`, `mid`, `ground`, `near`); palette
   and layer depths live in the environment asset, and the prop library includes `bush`, `rock`,
   `mushroom` and `reeds`.
+- Renders are CPU-bound; a 64 s pair takes about 13 minutes with 6 workers on this machine. Run
+  long jobs detached and poll the log.

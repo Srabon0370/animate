@@ -1,0 +1,32 @@
+{
+  "id": "turtle-pip",
+  "name": "Pip",
+  "aliases": [
+    "pip",
+    "turtle",
+    "the turtle"
+  ],
+  "kind": "turtle",
+  "piece": "lantern-steps",
+  "palette": {
+    "skin": "#c9b48a",
+    "skinDark": "#b09a70",
+    "shell": "#7d8a52",
+    "shellDark": "#5f6b3c",
+    "rim": "#a8a06a"
+  },
+  "look": null,
+  "voice": {
+    "name": "en-US-AnaNeural",
+    "rate": "-8%",
+    "pitch": "-4Hz"
+  },
+  "scale": 1.05,
+  "hat": "none",
+  "tags": [
+    "turtle",
+    "lantern-steps"
+  ],
+  "created": "2026-12-16",
+  "notes": "turtle puppet; AnaNeural voice"
+}

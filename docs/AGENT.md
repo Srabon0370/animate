@@ -3,13 +3,17 @@
 One command in; a few lines (or one JSON object) out; an MP4 in the piece folder.
 
 ```bash
-node bin/sar.mjs --json --check story.txt     # plan + warnings, ~0.1s, no render
-node bin/sar.mjs --json --stills 4,12 story.txt  # a look check, ~20s
-node bin/sar.mjs selftest                     # every sample, both formats, ~2s, no render
-node bin/sar.mjs --json story.txt             # horizontal 16:9, the default
-node bin/sar.mjs --json -V story.txt          # vertical 9:16
-node bin/sar.mjs --json -H -V story.txt       # both, one narrator
-node bin/sar.mjs assets rabbit --json         # search the library
+node bin/sar.mjs doctor                             # real dependency check + fix lines
+node bin/sar.mjs --json doctor                      # same, machine-readable
+node bin/sar.mjs new my-story --title "My Story"    # scaffold projects/my-story/
+node bin/sar.mjs --json --check story.txt            # plan + warnings, ~0.1s, no render
+node bin/sar.mjs --json --stills 4,12 story.txt      # a look check, ~20s
+node bin/sar.mjs selftest                            # every sample + real Phase 3 checks, ~4s
+node bin/sar.mjs --json story.txt                    # 16:9 1920x1080, compact result
+node bin/sar.mjs --json -V story.txt                 # 9:16 1080x1920
+node bin/sar.mjs --json -H -V story.txt              # both, one narrator
+node bin/sar.mjs --json-full -H story.txt            # old full payload (plan/cast/timings)
+node bin/sar.mjs assets rabbit --json                # search the library
 ```
 
 Check first. Warnings worth fixing before a render:
@@ -24,20 +28,23 @@ Check first. Warnings worth fixing before a render:
 
 ## What comes back
 
-`--json` writes exactly one object on stdout (progress goes to stderr) and exits 0 when the render
-exists. `ok` is false when text, review or QC failed. `warnings` lists degraded runs (narrator
-unreachable, upload failed) where the MP4 still exists.
+Every render writes `pieces/<name>/renders/result.json` (compact) and `run.json` (full). `--json`
+prints the compact result as exactly one object on stdout (progress goes to stderr) and exits 0 when
+the render exists. `ok` is false when text, review or QC failed. `warnings` lists degraded runs
+(narrator unreachable, upload failed) where the MP4 still exists. `--json-full` prints the older full
+payload with plan, cast, scenes and timings; `--json` for `--check`, `--plan`, `--stills`, `assets`,
+`doctor`, `new` returns that command's own object.
 
 ```json
-{"ok":true,"piece":"pieces/fox-and-star","title":"The Fox and the Falling Star","lines":11,
- "cast":[{"id":"fox","name":"Fox","kind":"fox"}, …],
- "scenes":[{"id":1,"set":"paper","from":0,"to":0,"name":"Paper 1"}, …],
- "plan":[{"shot":"stage","set":"paper","light":0.55,"action":"idle"}, …],
- "formats":[{"format":"16:9","video":"renders/share-1920x1080.mp4","duration":30.04,
-   "bytes":8123456,"sha256":"…","checks":"text: PASS (0 cut-off/overlap, 0 in the safe zone)",
-   "review":"PASS","qc":"PASS","qcFile":"renders/qc-1920x1080.json","qcWarnings":[],
-   "cached":false,"download":"https://gofile.io/d/…"}],
- "warnings":[],"tookMs":312000}
+{"ok":true,"status":"ok","kind":"render","piece":"pieces/lantern-steps",
+ "title":"The Lantern of Little Steps","lines":15,"cast":["Tobin","Mira","Pip"],
+ "duration":63.8,
+ "formats":[{"format":"16:9","video":"pieces/lantern-steps/renders/share-1920x1080.mp4",
+   "poster":"pieces/lantern-steps/renders/poster-1920x1080.jpg","duration":63.8,"bytes":23000000,
+   "sha256":"…","text":"text: PASS (0 cut-off/overlap, 0 in the safe zone)",
+   "review":"PASS","qc":"PASS","qcPassed":30,"qcTotal":30,"qcWarnings":0,
+   "qcFile":"pieces/lantern-steps/renders/qc-1920x1080.json","cached":false,"download":null}],
+ "warnings":[],"tookMs":390000,"resultFile":"pieces/lantern-steps/renders/result.json"}
 ```
 
 - `qc` is the measured pass over the encoded file and the story data. The detail is in `qcFile`,
@@ -52,7 +59,12 @@ unreachable, upload failed) where the MP4 still exists.
 - `cached: true` means the script, options, plan, created assets and the picture code (a hash of
   `lib/compose.mjs`, `lib/story.mjs`, `lib/scene/*` and the style kit) were unchanged and the file on
   disk was re-used. `--fresh` forces a render.
-- The same object is written to `pieces/<name>/renders/run.json`.
+- `renders/result.json` is the compact result above; `renders/run.json` carries the full per-format
+  record (keys, timings, checks) and a copy of the compact result under `result`.
+- `SAR doctor` returns `{ok,checks:[{id,status,detail,fix?}],problems,warnings}` and exits 1 only when
+  a required dependency fails. `SAR new <name>` returns `{ok,name,title,project,story,config,...}`
+  and writes `projects/<name>/story.txt` plus `project.json` (`--force` overwrites; `--format`,
+  `--voice`, `--tts`, `--bpm`, `--title` set its config).
 
 ## Directing: the plan
 
@@ -103,15 +115,18 @@ re-renders; changing nothing reuses the file.
 
 ## Practical notes
 
-- Renders are CPU-only. A 30 s 1080p film takes several minutes; a shell may time out before it
-  finishes. Run it detached (`setsid nohup node bin/sar.mjs … > /tmp/sar.log 2>&1 &`), then poll the
-  log and `renders/run.json`. Do not kill by pattern (`pkill -f sar`) — kill the recorded PID.
+- Renders are CPU-only. A 30 s 1080p film takes several minutes; a 64 s film takes about 6–8 minutes
+  for both orientations with 6 workers. Run it detached
+  (`setsid nohup node bin/sar.mjs … > /tmp/sar.log 2>&1 &`), then poll the log, `renders/result.json`
+  and `renders/run.json`. Do not kill by pattern (`pkill -f sar`) — kill the recorded PID.
+- `npm ci` restores packages after a fresh clone or VM reset; `npx playwright install chromium`
+  restores the browser. `SAR doctor` tells you which one is missing.
 - Do **not** edit `pieces/<name>/src/*` or `index.html`; they are generated and overwritten.
 - `--no-publish` renders and measures with no network upload. `--no-voice` renders silent if the free
   voice endpoint is unreachable.
 - QC repairs a black stretch by re-rendering only the scenes that cover it (`lib/repair.mjs`) and
   splicing them into the delivered file; `--repair 1,3` does the same on a cached film. After a splice
-  the review runs again over the repaired film, so its QC record has the same 28 checks as a fresh
+  the review runs again over the repaired film, so its QC record has the same 30 checks as a fresh
   render. Other encode-level defects get one re-export. A failed check that needs new art or a
   different shot is reported and must be fixed with a script/plan change.
 - `--repair` with no scene numbers is the recovery path for a film that broke after its run. It reads

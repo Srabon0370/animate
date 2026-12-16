@@ -82,7 +82,7 @@ Measured on the delivered files:
 
 ## Verification of the whole command set
 
-- `node bin/sar.mjs selftest`: 10/10 sample scripts (including `paper-garden.txt`) and 4/4 Phase 3
+- `node bin/sar.mjs selftest`: 10/10 sample scripts at Phase 4 time (including `paper-garden.txt`; 11/11 after the Phase 6 sample) and 4/4 Phase 3
   checks pass in about 3.6 s, exit 0.
 - `node bin/sar.mjs --check --plan samples/paper-garden.txt`: 8 beats, 1 cast, 5 scenes, no errors.
 - The sample was rendered fresh in both orientations through `bin/sar.mjs`; both `run.json` entries
