@@ -80,7 +80,7 @@ node bin/sar.mjs --json story.txt --plan-file plan.json
 | `i` | 0-based line index (`--plan` prints 1-based) |
 | `shot` | `stage` centered on the cast · `wide` small figures in a big place · `close` a crop · `path` a trail the subject travels · `stack` sheets landing · `payoff` light opening |
 | `set` | `paper` cream stage · `night` starfield · `meadow` dusk field · `forest` tree line · `sky` dawn · `snow` winter field · `desert` hot dunes |
-| `props` | `star moon cloud flower grass tree cactus` |
+| `props` | `star moon cloud flower grass tree cactus lantern kite bush rock mushroom reeds` |
 | `subject` | the character or prop the shot is about |
 | `light` | 0 dark … 1 full daylight |
 | `mood` | `smile happy wow focus sad` |

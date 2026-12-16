@@ -180,22 +180,34 @@ are injected into every scene, in every piece.
 
 ## Sets
 
-Seven places, one collage language, each drawn as **three parallax layers**:
+Seven places, one collage language, each drawn as **six parallax layers**. Every layer is its own
+cached paper plate, so camera moves separate the depths instead of sliding one painted background:
 
-| layer | contents | parallax |
+| layer | contents | parallax (meadow) |
 |---|---|---|
-| far | sky gradient, sun/moon, stars, clouds, distant birds | 0.40 |
-| mid | hill crests with a lighter paper rim, tree lines, shrubs, flowers, ground band | 0.75 |
-| near | torn silhouettes, grass blades and clumps at the frame edge, in front of the cast | 1.60 |
+| `sky` | graded sky, glow, house backdrop and accent discs | 0.16 |
+| `far` | sun/moon, stars, clouds, distant birds, mesas, forest light shafts | 0.34 |
+| `distant` | far ridges, mist, tiny tree lines, distant buttes, collage sheets | 0.52 |
+| `mid` | main hill crests, tree lines, trunks, dunes, paper strips | 0.74 |
+| `ground` | ground band, grass, flowers, drifts, stones, wind lines | 0.94 |
+| `near` | torn silhouettes, grass clumps, canopy, edge trunks; drawn in front of the cast | 1.55 |
 
-`paper` is the cream studio stage; `night` a starfield with a moon; `meadow` a dusk field with hills,
-flowers and birds; `forest` layered trunks and canopies with light shafts; `sky` dawn clouds and
-distant hills; `snow` a winter field with a low sun, bare trees, drifts, a snow bank and falling
-snowflakes; `desert` a hot sky with mesas, layered dunes, cacti, dry grass and drifting dust. Each set
-has its own palette in the environment asset, so a piece's meadow can be warmer than another's
-without touching code. Ambience runs inside every shot: fireflies at night, petals in the meadow,
-leaves in the forest, paper dust on the stage, dust in the desert. A line that says it rains draws
-paper rain over the shot and adds a soft rain band under the voice.
+`paper` is the cream studio stage; `night` a starfield with a moon and two tree lines; `meadow` a
+dusk field with layered hills, shrubs, flowers and birds; `forest` distant crowns, mid trunks, a
+ground of ferns, edge trunks and a torn overhead canopy; `sky` dawn clouds, two far ridges and
+flowered ground; `snow` a low sun, far bare trees, bare mid trees, drifts, a snow bank and falling
+snowflakes; `desert` a hot sky, far mesas, white distant buttes, layered dunes, cacti, stones, dry
+grass and drifting dust. Each depth is listed in the table above for the meadow; the other sets use
+their own defaults in `lib/scene/sets.js`, and an environment asset can override any layer with
+`parallax: { sky, far, distant, mid, ground, near }`.
+
+Each set has its own palette and depth stack in the environment asset, so a piece's meadow can be
+warmer or deeper than another's without touching code. Ambience runs inside every shot: fireflies
+at night, petals in the meadow, leaves in the forest, paper dust on the stage, dust in the desert.
+A line that says it rains draws paper rain over the shot and adds a soft rain band under the voice.
+New richer props — `bush`, `rock`, `mushroom`, `reeds` — are chosen from the script words like the
+older props; a set's default props add shrubs, rocks or mushrooms where the place fits. The Phase 4
+sample and measured results are in [`PHASE4.md`](PHASE4.md).
 
 ## Sound
 
@@ -243,7 +255,7 @@ SAR story.txt --plan-file plan.json
 | `i` | 0-based line index (`--plan` prints 1-based numbers) |
 | `shot` | `stage` · `wide` · `close` · `path` · `stack` · `payoff` |
 | `set` | `paper` · `night` · `meadow` · `forest` · `sky` · `snow` · `desert` |
-| `props` | `star moon cloud flower grass tree cactus` |
+| `props` | `star moon cloud flower grass tree cactus lantern kite bush rock mushroom reeds` |
 | `subject` | which prop or character the shot is about |
 | `light` | 0 dark … 1 full daylight |
 | `mood` | `smile happy wow focus sad` |
@@ -253,7 +265,7 @@ SAR story.txt --plan-file plan.json
 ```text
 assets/
   characters/<kind>/<id>.json    palette, voice, scale, features, aliases, provenance
-  environments/<id>.json         set, palette, default props
+  environments/<id>.json         set, palette, default props, layers, parallax depths
   props/<id>.json                type, colour, scale
   rigs/<kind>.json               proportions for a puppet kind
   animations/<id>.json           timing for an action (walk, run, hop, …)
@@ -767,7 +779,7 @@ left broken.
 | captions overflow | `--check` shows density; split the line. The build also shrinks captions and retries automatically. |
 | a line sounds rushed | the narrator measures every take and re-reads a fast line slower by itself. If it still feels fast, shorten the line: the review flags any line above 3.5 words/s. |
 | a character looks wrong | inspect `assets/characters/<kind>/<id>.json`, adjust `palette`/`scale`, delete the entry to get a fresh design, or override the shot with `--plan-file`. |
-| the same place looks wrong | edit `assets/environments/<id>.json` (`palette`, `props`) — the scene reads it per set. |
+| the same place looks wrong | edit `assets/environments/<id>.json` (`palette`, `props`, `parallax`) — the scene reads palette and layer depths per set. |
 | gofile upload fails | the free service is rate-limited. The MP4 is still on disk; `SAR share pieces/<name>` retries later. |
 | QC fails `playback` | the browser did not play the film to `ended`; the detail says where it stopped and carries any MediaError code. QC tries one clean re-export. If it persists, check the encoder produced h264 + aac (`ffprobe`) and run `node scripts/sar-playback.mjs --full <mp4>` for the same trace on stdout. |
 | a delivered film stops playing part-way | run `SAR --repair <script> --name <piece>`: it re-checks the filmed file and re-renders only the film that broke. |
@@ -775,8 +787,9 @@ left broken.
 
 ## Limits, stated honestly
 
-- The art is a deterministic paper-cut system: rigged puppets, seven sets, procedural props. It is
-  consistent and animated, not bespoke illustration. A new puppet kind needs code, not just an asset.
+- The art is a deterministic paper-cut system: rigged puppets, seven six-layer parallax sets,
+  procedural props. It is consistent and animated, not bespoke illustration. A new puppet kind needs
+  code, not just an asset; a new set needs layer art code, while its palette and layer depths are data.
 - Automatic repair covers encode-level defects and caption overflow. A weak shot or a flat
   performance is reported by QC/review but not re-authored automatically; the fix is a script or plan
   change and a re-render.

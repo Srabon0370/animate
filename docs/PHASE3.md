@@ -132,7 +132,7 @@ the length-scale needed for the target words/s in one step, and the final run pa
 
 ## Selftest coverage
 
-`node bin/sar.mjs selftest` now runs the 9 sample plans and 4 real Phase 3 checks in about 2.7 s
+`node bin/sar.mjs selftest` now runs the 10 sample plans and 4 real Phase 3 checks in about 3.6 s
 (no video is rendered; temp takes are removed):
 
 | selftest row | real path exercised | pass condition |
@@ -144,7 +144,7 @@ the length-scale needed for the target words/s in one step, and the final run pa
 
 ## Verification summary
 
-- `node bin/sar.mjs selftest`: 9/9 sample scripts and 4/4 Phase 3 checks pass (~2.7 s), exit 0;
+- `node bin/sar.mjs selftest`: 10/10 sample scripts (the Phase 4 sample was added later) and 4/4 Phase 3 checks pass (~3.6 s), exit 0;
   with `SAR_PIPER_BIN=/nonexistent` the Piper row explicitly fails and selftest exits 1; `--tts bogus`
   exits 1 with `unknown --tts mode` from the real CLI path.
 - Fresh `-H -V --tts piper` sample: both formats 30/30 QC, review PASS, runtime 201.8 s; both QC
