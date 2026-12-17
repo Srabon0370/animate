@@ -69,7 +69,7 @@ payload with plan, cast, scenes and timings; `--json` for `--check`, `--plan`, `
 ## Directing: the plan
 
 The director reads each line and chooses a shot (`stage`, `wide`, `close`, `path`, `stack`,
-`payoff`), a set (`paper`, `night`, `meadow`, `forest`, `sky`, `snow`, `desert`), props, and a light level from
+`payoff`), a set (`paper`, `night`, `meadow`, `forest`, `sky`, `snow`, `desert`, `coast`), props, and a light level from
 the story's arc: it dips at the low point and rises to the payoff. It also fixes each character's
 screen side and looks toward the speaker. It is deterministic: the same script makes the same film.
 
@@ -91,8 +91,8 @@ node bin/sar.mjs --json story.txt --plan-file plan.json
 |---|---|
 | `i` | 0-based line index (`--plan` prints 1-based) |
 | `shot` | `stage` centered on the cast · `wide` small figures in a big place · `close` a crop · `path` a trail the subject travels · `stack` sheets landing · `payoff` light opening |
-| `set` | `paper` cream stage · `night` starfield · `meadow` dusk field · `forest` tree line · `sky` dawn · `snow` winter field · `desert` hot dunes |
-| `props` | `star moon cloud flower grass tree cactus lantern kite bush rock mushroom reeds` |
+| `set` | `paper` cream stage · `night` starfield · `meadow` dusk field · `forest` tree line · `sky` dawn · `snow` winter field · `desert` hot dunes · `coast` night coast with sea and rocks |
+| `props` | `star moon cloud flower grass tree cactus lantern kite bush rock mushroom reeds lighthouse boat` |
 | `subject` | the character or prop the shot is about |
 | `light` | 0 dark … 1 full daylight |
 | `mood` | `smile happy wow focus sad` |

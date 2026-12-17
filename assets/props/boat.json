@@ -1,0 +1,13 @@
+{
+  "id": "boat",
+  "name": "boat",
+  "type": "boat",
+  "piece": "lh-look",
+  "scale": 1,
+  "tags": [
+    "boat",
+    "prop"
+  ],
+  "created": "2026-12-17",
+  "notes": "paper cutout: boat"
+}

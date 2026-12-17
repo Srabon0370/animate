@@ -1,0 +1,48 @@
+{
+  "id": "coast-last-lighthouse",
+  "name": "Coast (last-lighthouse)",
+  "set": "coast",
+  "piece": "last-lighthouse",
+  "palette": {
+    "skyTop": "#050a17",
+    "skyMid": "#12234a",
+    "skyLow": "#2e3a63",
+    "moon": "#f6e8bf",
+    "sea1": "#0d1d3a",
+    "sea2": "#142a4d",
+    "sea3": "#1d3a60",
+    "cliff": "#0b1220",
+    "ground": "#0e1626",
+    "near": "#070c17",
+    "rock": "#070b14",
+    "path": "#2b3245"
+  },
+  "props": [
+    "lighthouse",
+    "grass",
+    "rock"
+  ],
+  "layers": [
+    "sky",
+    "far",
+    "distant",
+    "mid",
+    "ground",
+    "near"
+  ],
+  "parallax": {
+    "sky": 0.16,
+    "far": 0.32,
+    "distant": 0.48,
+    "mid": 0.7,
+    "ground": 0.92,
+    "near": 1.55
+  },
+  "tags": [
+    "coast",
+    "environment",
+    "last-lighthouse"
+  ],
+  "created": "2026-12-17",
+  "notes": "paper-cut coast parallax set; palette and parallax drive lib/scene/sets.js"
+}

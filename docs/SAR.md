@@ -73,7 +73,7 @@ their body is doing, and how the camera sees it**.
 SAR story.txt --check         # plan, cast, scenes, timing, warnings; no render (~0.1 s)
 SAR story.txt --plan          # the director's plan and the emotional arc
 SAR story.txt --stills 4,12   # draw those seconds as a contact sheet (~20 s, no video)
-SAR selftest                  # 11 samples, both orientations, real Phase 3 voice/phoneme/QC checks, no render (~4 s)
+SAR selftest                  # 12 samples, both orientations, real Phase 3 voice/phoneme/QC checks, no render (~4 s)
 SAR assets fox                # search the library
 ```
 
@@ -186,7 +186,7 @@ are injected into every scene, in every piece.
 
 ## Sets
 
-Seven places, one collage language, each drawn as **six parallax layers**. Every layer is its own
+Eight places, one collage language, each drawn as **six parallax layers**. Every layer is its own
 cached paper plate, so camera moves separate the depths instead of sliding one painted background:
 
 | layer | contents | parallax (meadow) |
@@ -203,17 +203,23 @@ dusk field with layered hills, shrubs, flowers and birds; `forest` distant crown
 ground of ferns, edge trunks and a torn overhead canopy; `sky` dawn clouds, two far ridges and
 flowered ground; `snow` a low sun, far bare trees, bare mid trees, drifts, a snow bank and falling
 snowflakes; `desert` a hot sky, far mesas, white distant buttes, layered dunes, cacti, stones, dry
-grass and drifting dust. Each depth is listed in the table above for the meadow; the other sets use
+grass and drifting dust; `coast` a night coast with a moon behind heavy clouds, far headlands and
+village lights, a torn-band sea with foam crests and black rocks, a dirt cliff path with puddles,
+tall wind-bent grass and sea spray. Each depth is listed in the table above for the meadow; the other sets use
 their own defaults in `lib/scene/sets.js`, and an environment asset can override any layer with
 `parallax: { sky, far, distant, mid, ground, near }`.
 
 Each set has its own palette and depth stack in the environment asset, so a piece's meadow can be
 warmer or deeper than another's without touching code. Ambience runs inside every shot: fireflies
 at night, petals in the meadow, leaves in the forest, paper dust on the stage, dust in the desert.
-A line that says it rains draws paper rain over the shot and adds a soft rain band under the voice.
-New richer props — `bush`, `rock`, `mushroom`, `reeds` — are chosen from the script words like the
-older props; a set's default props add shrubs, rocks or mushrooms where the place fits. The Phase 4
-sample and measured results are in [`PHASE4.md`](PHASE4.md).
+A line that says it rains or names a storm draws paper rain over the shot and adds a soft rain band
+under the voice; a line that names lightning or thunder adds a jagged bolt, two quick light pulses
+and a low thunder rumble. New richer props — `bush`, `rock`, `mushroom`, `reeds`, `lighthouse`,
+`boat` — are chosen from the script words like the older props; a set's default props add shrubs,
+rocks or mushrooms where the place fits. The `lighthouse` prop stands on the stage line at the side
+of the frame, dark until a line lights the lamp and lit with sweeping beams for the rest of the
+film; the `boat` rides the sea band. The Phase 4 sample and measured results are in
+[`PHASE4.md`](PHASE4.md).
 
 ## Sound
 
@@ -260,8 +266,8 @@ SAR story.txt --plan-file plan.json
 |---|---|
 | `i` | 0-based line index (`--plan` prints 1-based numbers) |
 | `shot` | `stage` · `wide` · `close` · `path` · `stack` · `payoff` |
-| `set` | `paper` · `night` · `meadow` · `forest` · `sky` · `snow` · `desert` |
-| `props` | `star moon cloud flower grass tree cactus lantern kite bush rock mushroom reeds` |
+| `set` | `paper` · `night` · `meadow` · `forest` · `sky` · `snow` · `desert` · `coast` |
+| `props` | `star moon cloud flower grass tree cactus lantern kite bush rock mushroom reeds lighthouse boat` |
 | `subject` | which prop or character the shot is about |
 | `light` | 0 dark … 1 full daylight |
 | `mood` | `smile happy wow focus sad` |
@@ -711,6 +717,63 @@ physical phones and iOS Safari remain untested. Details and limits are in
 (`--json-full` JSON mode) and honest limits are in [`PHASE6.md`](PHASE6.md). Phase 5 tooling is in
 [`PHASE5.md`](PHASE5.md).
 
+## A seventh film: a new place (coast), a new prop pair and a vertical mystery
+
+`samples/last-lighthouse.txt` — **The Last Lighthouse** — is a 26-line, 105.5 s mystery for `-V`. The
+brief supplied Scene 1 (three narration sentences, kept word for word and split one sentence per
+line) and the rest of the story was written in the same voice for this demo; the film ends at
+1:45.50 against the ~2 min target. It forced a new night-coast place and two props the library did
+not have:
+
+```bash
+node bin/sar.mjs -V --no-publish --workers 6 --name last-lighthouse samples/last-lighthouse.txt
+```
+
+| format | duration | frames | bytes | sha256 | review | QC |
+|---|---|---|---|---|---|---|
+| 9:16 — 1080×1920 | 105.500 s | 2532 | 49,920,907 | `af20bae6…e3af` | PASS | PASS 30/30 |
+
+The run took 364.8 s (frames 110.2 s, encode 45.2 s, QC 127.7 s). Voice 105.48 s, 264/264 words with
+espeak visemes, 2 speakers + narrator on 3 distinct local Piper models; 26/26 lines have a caption and
+someone on screen; cuts all on grid within 1 frame; review 0 dead beats, story arc 3/3 (low line 21,
+turn line 24, light 0.36–1.00), −14.2 LUFS, range 3.0 LU, −1.5 dBFS peak, −17.3 dB mean, 0.0 s
+silence; text check PASS with 0 cut-off/overlap. The encoded file is H.264 High@4.0 24 fps
+`yuv420p` BT.709 limited range + AAC-LC 48 kHz stereo, faststart (`moov` before `mdat`).
+
+What the run added and fixed:
+
+- **`coast` set** (`lib/scene/sets.js`, environment asset `coast-last-lighthouse`): six paper layers —
+  a night-blue graded sky; a moon behind heavy paper clouds, stars and gulls; far headlands with
+  warm village window lights and haze; a torn-band sea with pale foam crests and black sea rocks; a
+  cliff-top ground with a winding dirt path, sky-reflecting puddles, wind-bent grass and stones; and
+  a near layer of dark grass clumps and a rock corner. Sea spray drifts through every coast shot.
+  The palette and layer depths live in the environment asset like the other seven sets.
+- **`lighthouse` and `boat` props**: the lighthouse is a tapered cream tower with red bands, door,
+  gallery, lantern room and roof, standing on the stage line beside the cast. It is dark until the
+  line that lights the wick, then its lamp glows and two warm beams sweep the sky for the rest of
+  the film. The boat is a brown paper hull with a cream sail and bow lantern that bobs and tilts on
+  the swell. Both are library props (`assets/props/lighthouse.json`, `boat.json`).
+- **Weather and ambience**: lines naming lightning or thunder draw a jagged bolt, two quick light
+  pulses and add a low thunder rumble under the voice; storm lines reuse the paper rain; the coast
+  ambience is low wind, a surf band and occasional gull cries.
+- **Cast resolution**: a proper name with its kind in the narration (`Elin the girl climbs`, `Tomas
+  the man waits`) now joins the cast before the generic kind mention, so `the girl` resolves to Elin
+  instead of creating a stock `Child` who would take over the protagonist role. The cast is Elin and
+  Tomas only, with two distinct voices.
+- **`every night` is not a place**: the night rule no longer matches the frequency phrase `every
+  night`, so the opening narration stays on the coast instead of cutting to the night set for one
+  line.
+
+Playback of the final file (`share-1080x1920.mp4`, sha `af20bae6…`) under headless Chromium with a
+Pixel 7 profile over local HTTP Range with `--seek 55`: `ok:true`, `ended` at 105.50 s, MediaError
+null, 3 requests / 2 Range, 0 stalls, 0 waits, monotonic clock; the seek left 0.864 s, landed at
+55.003 s and resumed at 55.834 s with 1 `seeking` / 1 `seeked` event and 0 waits or stalls after
+it (seek 171 ms, resume 1043 ms). QC's own full playback also reached `ended` at 105.50 s.
+
+Limits of this run: only the vertical film was requested and rendered (no 16:9 file); the brief's
+story beyond Scene 1 is this demo's own text; Chromium Pixel 7 phone-profile playback was tested,
+physical phones and iOS Safari remain untested (see [`PLAYBACK.md`](PLAYBACK.md)).
+
 ## Playback, measured
 
 Decoding with ffmpeg proves the bytes are a valid H.264/AAC stream; it does not prove a browser will
@@ -847,7 +910,7 @@ left broken.
 
 ## Limits, stated honestly
 
-- The art is a deterministic paper-cut system: rigged puppets, seven six-layer parallax sets,
+- The art is a deterministic paper-cut system: rigged puppets, eight six-layer parallax sets,
   procedural props. It is consistent and animated, not bespoke illustration. A new puppet kind needs
   code, not just an asset; a new set needs layer art code, while its palette and layer depths are data.
 - Automatic repair covers encode-level defects and caption overflow. A weak shot or a flat

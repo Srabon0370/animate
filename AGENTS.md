@@ -130,7 +130,7 @@ poll the log, and kill only the PID you started. Never kill by pattern.
   viseme timing inside a word is spread evenly because espeak gives no per-phoneme timestamps.
 - On the held frame the camera moves by one affine warp of the drawn frame; set parallax and
   captions follow that warp on that single frame, not on their own layers.
-- Eight puppet kinds (human, rabbit, fox, bird, mouse, star, turtle, gecko) and seven six-layer sets (paper, night, meadow, forest, sky, snow, desert). A new kind or set needs art code in `lib/scene/`, not only an asset file; a set's palette and layer depths are data.
+- Eight puppet kinds (human, rabbit, fox, bird, mouse, star, turtle, gecko) and eight six-layer sets (paper, night, meadow, forest, sky, snow, desert, coast). A new kind or set needs art code in `lib/scene/`, not only an asset file; a set's palette and layer depths are data.
 - Word times come from local faster-whisper when installed, otherwise from a letter-based estimate;
   `SAR doctor` reports which is active. Lip sync uses espeak-ng visemes (or the rule fallback), not
   waveform alignment. QC playback runs in desktop headless Chromium. Chromium with a Pixel 7 phone
