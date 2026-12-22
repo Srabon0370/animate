@@ -1,0 +1,13 @@
+{
+  "id": "mushroom",
+  "name": "mushroom",
+  "type": "mushroom",
+  "piece": "phase4-look",
+  "scale": 1,
+  "tags": [
+    "mushroom",
+    "prop"
+  ],
+  "created": "2026-12-15",
+  "notes": "paper cutout: mushroom"
+}

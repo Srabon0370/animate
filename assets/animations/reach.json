@@ -1,0 +1,21 @@
+{
+  "id": "reach",
+  "once": true,
+  "speed": 0.55,
+  "amp": 1,
+  "notes": "spring out with overshoot; hold at full reach",
+  "created": "2026-12-05",
+  "tags": [
+    "action",
+    "reach"
+  ],
+  "spring": {
+    "freq": 9,
+    "damp": 0.48
+  },
+  "overshoot": true,
+  "follow": {
+    "ear": 0.05,
+    "head": 0.06
+  }
+}

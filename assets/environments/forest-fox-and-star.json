@@ -1,0 +1,24 @@
+{
+  "id": "forest-fox-and-star",
+  "name": "Forest (fox-and-star)",
+  "set": "forest",
+  "piece": "fox-and-star",
+  "palette": {
+    "skyTop": "#7fa39b",
+    "skyMid": "#f2cf9a",
+    "tree1": "#3f6a54",
+    "tree2": "#22413a",
+    "ground": "#16281f",
+    "near": "#16281f"
+  },
+  "props": [
+    "grass"
+  ],
+  "tags": [
+    "forest",
+    "environment",
+    "fox-and-star"
+  ],
+  "created": "2026-12-05",
+  "notes": "paper-cut forest plate; palette drives lib/scene/sets.js"
+}

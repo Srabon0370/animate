@@ -1,0 +1,32 @@
+{
+  "id": "elin",
+  "name": "Elin",
+  "aliases": [
+    "elin",
+    "human",
+    "the human"
+  ],
+  "kind": "human",
+  "piece": "lh-look",
+  "palette": null,
+  "look": {
+    "skin": "#f3d3b6",
+    "hair": "#8a5a34",
+    "top": "#3f9f9a",
+    "bottom": "#2f6f6b",
+    "accent": "#f3a3bf"
+  },
+  "voice": {
+    "name": "en-GB-SoniaNeural",
+    "rate": "0%",
+    "pitch": "-2Hz"
+  },
+  "scale": 1,
+  "hat": "hat",
+  "tags": [
+    "human",
+    "lh-look"
+  ],
+  "created": "2026-12-17",
+  "notes": "human puppet; SoniaNeural voice"
+}

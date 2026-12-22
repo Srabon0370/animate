@@ -1,0 +1,13 @@
+{
+  "id": "lantern",
+  "name": "lantern",
+  "type": "lantern",
+  "piece": "mouse-snow-lantern",
+  "scale": 1,
+  "tags": [
+    "lantern",
+    "prop"
+  ],
+  "created": "2026-12-10",
+  "notes": "paper cutout: lantern"
+}

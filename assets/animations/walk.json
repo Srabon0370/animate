@@ -1,0 +1,23 @@
+{
+  "id": "walk",
+  "loop": true,
+  "speed": 0.66,
+  "amp": 0.55,
+  "notes": "step cycle, heel contact squash, counter-swing arms, ear and tail lag",
+  "created": "2026-12-05",
+  "tags": [
+    "action",
+    "walk"
+  ],
+  "spring": {
+    "freq": 8,
+    "damp": 0.55
+  },
+  "anticipation": 0.28,
+  "contactSquash": 0.025,
+  "follow": {
+    "head": 0.65,
+    "ear": 0.35,
+    "tail": 0.26
+  }
+}

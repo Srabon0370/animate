@@ -1,0 +1,32 @@
+{
+  "id": "tomas",
+  "name": "Tomas",
+  "aliases": [
+    "tomas",
+    "human",
+    "the human"
+  ],
+  "kind": "human",
+  "piece": "lh-look",
+  "palette": null,
+  "look": {
+    "skin": "#efc19e",
+    "hair": "#3a2a24",
+    "top": "#4c6fb5",
+    "bottom": "#3b4d7a",
+    "accent": "#f6cf55"
+  },
+  "voice": {
+    "name": "en-US-JennyNeural",
+    "rate": "0%",
+    "pitch": "-2Hz"
+  },
+  "scale": 1,
+  "hat": "none",
+  "tags": [
+    "human",
+    "lh-look"
+  ],
+  "created": "2026-12-17",
+  "notes": "human puppet; JennyNeural voice"
+}

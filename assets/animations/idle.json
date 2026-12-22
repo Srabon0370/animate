@@ -1,0 +1,22 @@
+{
+  "id": "idle",
+  "loop": true,
+  "speed": 1,
+  "amp": 1,
+  "notes": "breath, weight shift, blinks, small gaze drift, ear twitch",
+  "created": "2026-12-05",
+  "tags": [
+    "action",
+    "idle"
+  ],
+  "ease": "sine",
+  "spring": {
+    "freq": 1.2,
+    "damp": 0.8
+  },
+  "follow": {
+    "ear": 0.05,
+    "tail": 0.16
+  },
+  "weightShift": 3.2
+}

@@ -1,0 +1,20 @@
+{
+  "id": "fall",
+  "once": true,
+  "speed": 1,
+  "amp": 90,
+  "notes": "limbs lift, ears trail, spring settle",
+  "created": "2026-12-05",
+  "tags": [
+    "action",
+    "fall"
+  ],
+  "spring": {
+    "freq": 6,
+    "damp": 0.55
+  },
+  "follow": {
+    "ear": 0.2,
+    "arm": 0.15
+  }
+}

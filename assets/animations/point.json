@@ -1,0 +1,20 @@
+{
+  "id": "point",
+  "once": true,
+  "speed": 0.45,
+  "amp": 1,
+  "notes": "arm out with overshoot, gaze follows",
+  "created": "2026-12-05",
+  "tags": [
+    "action",
+    "point"
+  ],
+  "spring": {
+    "freq": 10,
+    "damp": 0.5
+  },
+  "overshoot": true,
+  "follow": {
+    "head": 0.05
+  }
+}

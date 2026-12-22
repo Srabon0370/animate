@@ -1,0 +1,32 @@
+{
+  "id": "nell",
+  "name": "Nell",
+  "aliases": [
+    "nell",
+    "human",
+    "the human"
+  ],
+  "kind": "human",
+  "piece": "kite-and-wind",
+  "palette": null,
+  "look": {
+    "skin": "#c68a62",
+    "hair": "#211a18",
+    "top": "#ec7a4f",
+    "bottom": "#8a4a3a",
+    "accent": "#3f9f9a"
+  },
+  "voice": {
+    "name": "en-US-AvaNeural",
+    "rate": "0%",
+    "pitch": "-2Hz"
+  },
+  "scale": 1,
+  "hat": "scarf",
+  "tags": [
+    "human",
+    "kite-and-wind"
+  ],
+  "created": "2026-12-07",
+  "notes": "human puppet; AvaNeural voice"
+}

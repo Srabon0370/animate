@@ -477,7 +477,7 @@ function asterisk(x, y, r0, r1, n, rot, color, w) {
 //  E0 = the current era's start; DEFER = overlay queue (captions drawn after the camera); SPARK_AT = the hero's screen spot
 //  ev(t, d) = 0..1 progress of an event at t over d seconds; popS(t) = back-eased pop-in scale
 // ---------------------------------------------------------------------
-let TT = 0, E0 = 0, DEFER = null, SPARK_AT = null;
+let TT = 0, CAM_T = 0, E0 = 0, DEFER = null, SPARK_AT = null;
 const ev = (t, d = 0.25) => clamp((TT - t) / d);
 const popS = (t) => (TT < t ? 0 : EZ.back(clamp((TT - t) / 0.25)));
 

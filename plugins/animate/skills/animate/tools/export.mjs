@@ -17,7 +17,7 @@
 // voice:    piece.json "voice": { "file": "voice/voice.wav", "music": -14, "gain": 0 } — the voice-over (tools/voice.mjs)
 //           over the score: the score at "music" dB, ducked a little more while the voice speaks, then -14 LUFS
 //
-// usage: node tools/export.mjs pieces/<name> [--from N] [--to N] [--workers 4] [--no-audio] [--no-mux] [--no-captions] [--only-audio] [--share] [--gpu] [--format F | --formats A,B] [--blur N]
+// usage: node tools/export.mjs pieces/<name> [--from N] [--to N] [--workers 4] [--no-audio] [--no-mux] [--no-captions] [--only-audio] [--share] [--share-only] [--gpu] [--format F | --formats A,B] [--blur N]
 import { createRequire } from 'node:module';
 import { execSync, spawnSync } from 'node:child_process';
 import fs from 'node:fs';
@@ -34,7 +34,7 @@ function loadPlaywright() {
 }
 const { chromium } = loadPlaywright();
 
-const USAGE = 'usage: node tools/export.mjs pieces/<name> [--from N] [--to N] [--workers 4] [--no-audio] [--no-mux] [--no-captions] [--only-audio] [--share] [--gpu] [--format F | --formats A,B] [--blur N]';
+const USAGE = 'usage: node tools/export.mjs pieces/<name> [--from N] [--to N] [--workers 4] [--no-audio] [--no-mux] [--no-captions] [--only-audio] [--share] [--share-only] [--gpu] [--format F | --formats A,B] [--blur N]';
 const argv = process.argv.slice(2);
 if (!argv[0] || argv[0].startsWith('--')) { console.error(USAGE); process.exit(2); }
 const ROOT = path.resolve(argv[0]);
@@ -56,6 +56,9 @@ if (opt('formats')) {
 const workers = parseInt(opt('workers', '4'), 10);
 const onlyAudio = flag('only-audio');
 const FORMAT = opt('format', null), BLUR = Math.max(1, parseInt(opt('blur', '1'), 10));
+const PRESET = opt('preset', 'slow');
+const JPEG = flag('jpeg');
+const EXT = JPEG ? 'jpg' : 'png';
 const url = pathToFileURL(path.join(ROOT, 'index.html')).href + '?export=1' + (FORMAT ? `&format=${encodeURIComponent(FORMAT)}` : '');
 const PIECE_JSON = fs.existsSync(path.join(ROOT, 'piece.json')) ? JSON.parse(fs.readFileSync(path.join(ROOT, 'piece.json'), 'utf8')) : {};
 
@@ -70,7 +73,9 @@ await probe.goto(url);
 await probe.waitForFunction(() => window.TIMELINE);
 const meta = await probe.evaluate(() => {
   const T = window.TIMELINE;
-  return { frames: T.frames, fps: T.fps, width: T.width || 1080, height: T.height || 1080, narration: T.narration || null, gpu: !!T.gpu, aspect: T.aspect || null };
+  return { frames: T.frames, fps: T.fps, width: T.width || 1080, height: T.height || 1080, narration: T.narration || null, gpu: !!T.gpu, aspect: T.aspect || null,
+    twos: !(typeof STYLE === 'object' && STYLE.ones === true), camera24: window.camera24 === true,
+    shots: (T.shots || []).map((s) => Math.round(s.t0 * T.fps)) };
 });
 await probe.close();
 if (meta.gpu || flag('gpu')) {
@@ -97,36 +102,79 @@ console.log(`index.html: ${meta.width}x${meta.height}, ${meta.frames} frames @ $
 const SUFFIX = FORMAT && FORMAT !== (PIECE_JSON.formats || [])[0] ? `-${meta.width}x${meta.height}` : '';   // the main format (piece.json "formats"[0]) keeps final.mp4
 const FR = SUFFIX ? FRAMES + SUFFIX : FRAMES;
 fs.mkdirSync(FR, { recursive: true });
-// a piece that got shorter leaves its old tail frames behind, and ffmpeg's image sequence would join them on: remove them
-for (const n of fs.readdirSync(FR)) { const m = /^f(\d+)\.png$/.exec(n); if (m && Number(m[1]) >= meta.frames) fs.unlinkSync(path.join(FR, n)); }
+// a full render clears the frame folder first: the other format shares this folder, and a held frame
+// from the previous format (or an older, longer cut) must never survive into the new sequence.
+for (const n of fs.readdirSync(FR)) {
+  const m = /^f(\d+)\.(png|jpg)$/.exec(n);
+  if (m && ((from === 0 && to === meta.frames - 1) || Number(m[1]) >= meta.frames)) fs.unlinkSync(path.join(FR, n));
+}
 if (BLUR > 1 && !(await first.evaluate(() => typeof STYLE === 'object' && STYLE.ones))) console.warn(`warning: --blur ${BLUR} does nothing for a style on 2s (STYLE.ones is false): every sub-frame is the same drawing`);
 
 if (!onlyAudio) {
   const pages = [first];
   for (let i = 1; i < workers; i++) pages.push(await openPage());
-  const queue = []; for (let i = from; i <= to; i++) queue.push(i);
+  // the cut-paper style animates on twos: frame 2k and 2k+1 are the same drawing. Draw one and hold it,
+  // except on a shot start that lands on an odd frame: that frame is a real cut and must be drawn.
+  const TWOS = meta.twos && meta.fps >= 24 && BLUR === 1;
+  const CAM24 = TWOS && meta.camera24;   // camera moves on the held frame: warp the drawn frame instead of redrawing
+  const starts = new Set(meta.shots || []);
+  const drawn = [], tasks = [];
+  if (CAM24) {
+    for (let i = from; i <= to;) {
+      if (i % 2 === 0 && i + 1 <= to && !starts.has(i + 1) && i + 1 !== to) { tasks.push([i, i + 1]); drawn.push(i); i += 2; }
+      else { tasks.push([i]); if (i % 2 === 0 || starts.has(i) || i === from || i === to) drawn.push(i); i++; }
+    }
+  } else {
+    for (let i = from; i <= to; i++) if (!TWOS || i % 2 === 0 || starts.has(i) || i === from || i === to) { drawn.push(i); tasks.push([i]); }
+  }
+  const queue = [...tasks];
   const t0 = Date.now(); let done = 0;
+  const TYPE = JPEG ? 'image/jpeg' : 'image/png', QUALITY = JPEG ? 0.95 : 1;
   await Promise.all(pages.map(async (page) => {
     while (queue.length) {
-      const i = queue.shift();
-      const b64 = await page.evaluate(([fi, n]) => {
+      const task = queue.shift(), i = task[0];
+      const b64 = await page.evaluate(([fi, n, type, quality]) => {
         const cv = document.getElementById('c'), fps = window.TIMELINE.fps;
-        if (n <= 1) { window.renderFrame(fi / fps); return cv.toDataURL('image/png').split(',')[1]; }
+        if (n <= 1) { window.renderFrame(fi / fps); return cv.toDataURL(type, quality).split(',')[1]; }
         // motion blur: n sub-frames across half the frame interval (a 180-degree shutter), averaged
         const g = cv.getContext('2d'), acc = new Float32Array(cv.width * cv.height * 4);
         for (let j = 0; j < n; j++) { window.renderFrame((fi + (j / n) * 0.5) / fps, cv, true); const d = g.getImageData(0, 0, cv.width, cv.height).data; for (let k = 0; k < d.length; k++) acc[k] += d[k]; }
         const out = g.createImageData(cv.width, cv.height); for (let k = 0; k < acc.length; k++) out.data[k] = Math.round(acc[k] / n);
-        g.putImageData(out, 0, 0); return cv.toDataURL('image/png').split(',')[1];
-      }, [i, BLUR]);
-      fs.writeFileSync(path.join(FR, `f${String(i).padStart(4, '0')}.png`), Buffer.from(b64, 'base64'));
-      if (++done % 24 === 0) console.log(`  ${done}/${to - from + 1} frames  ${((Date.now() - t0) / done).toFixed(0)}ms/frame`);
+        g.putImageData(out, 0, 0); return cv.toDataURL(type, quality).split(',')[1];
+      }, [i, BLUR, TYPE, QUALITY]);
+      fs.writeFileSync(path.join(FR, `f${String(i).padStart(4, '0')}.${EXT}`), Buffer.from(b64, 'base64'));
+      done++;
+      if (task[1] != null) {
+        const j = task[1];
+        const b64o = await page.evaluate(([ta, tb, type, quality]) => {
+          window.cameraWarp(ta, tb);
+          return document.getElementById('c').toDataURL(type, quality).split(',')[1];
+        }, [i / meta.fps, j / meta.fps, TYPE, QUALITY]);
+        fs.writeFileSync(path.join(FR, `f${String(j).padStart(4, '0')}.${EXT}`), Buffer.from(b64o, 'base64'));
+        done++;
+      }
+      if (done % 24 < 2) console.log(`  ${done}/${to - from + 1} frames  ${((Date.now() - t0) / done).toFixed(0)}ms/frame`);
     }
   }));
-  console.log(`frames ${from}..${to} written in ${((Date.now() - t0) / 1000).toFixed(1)}s`);
+  if (TWOS) {
+    for (let i = from; i <= to; i++) {
+      const dst = path.join(FR, `f${String(i).padStart(4, '0')}.${EXT}`);
+      if (fs.existsSync(dst)) continue;
+      let src = null;
+      for (let j = i - 1; j >= from && !src; j--) if (drawn.includes(j)) src = path.join(FR, `f${String(j).padStart(4, '0')}.${EXT}`);
+      for (let j = i + 1; j <= to && !src; j++) if (drawn.includes(j)) src = path.join(FR, `f${String(j).padStart(4, '0')}.${EXT}`);
+      if (src && fs.existsSync(src)) fs.copyFileSync(src, dst);
+    }
+  }
+  console.log(`frames ${from}..${to} written in ${((Date.now() - t0) / 1000).toFixed(1)}s` + (TWOS ? ` (${drawn.length} drawn, ${to - from + 1 - drawn.length} held on 2s${CAM24 ? ', camera on every frame' : ''})` : ''));
 }
 
 const wavPath = path.join(RENDERS, 'audio.wav');
-if (!flag('no-audio')) {
+if (flag('voice-only') && PIECE_JSON.voice?.file) {
+  // a draft needs the voice, not the score: skip the OfflineAudioContext render and its stems
+  fs.copyFileSync(path.resolve(ROOT, PIECE_JSON.voice.file), wavPath);
+  console.log('voice-only draft: voice.wav (score skipped)');
+} else if (!flag('no-audio')) {
   let t0 = Date.now();
   const b64 = await first.evaluate(async () => await window.renderAudioWav());
   fs.writeFileSync(wavPath, Buffer.from(b64, 'base64'));
@@ -169,15 +217,45 @@ if (!flag('no-audio')) {
 await browser.close();
 
 const full = from === 0 && to === meta.frames - 1;
-if (!flag('no-mux') && !onlyAudio && full) {
-  const out = path.join(RENDERS, opt('out', `final${SUFFIX}.mp4`));
+// --share-only: the phone file is the only encode. One libx264 pass at CRF 24 straight from the
+// frames, instead of a CRF 14 master plus a second-generation re-encode of it; final.mp4 becomes a
+// copy of that file because the review and the other tools read final.mp4.
+// Phone-safe H.264: 8-bit 4:2:0 limited-range video tagged bt709, High@4.0, a keyframe every
+// 2 s, AAC-LC 48 kHz stereo and the index at the front. JPEG frames arrive full-range, so the
+// scale filter converts to limited range; `-pix_fmt yuv420p` alone left the file as yuvj420p.
+const phoneVideo = (crf, preset) => [
+  '-vf', 'scale=in_range=full:out_range=tv,format=yuv420p',
+  '-c:v', 'libx264', '-preset', preset, '-crf', String(crf),
+  '-profile:v', 'high', '-level:v', '4.0', '-pix_fmt', 'yuv420p',
+  '-color_range', 'tv', '-colorspace', 'bt709', '-color_primaries', 'bt709', '-color_trc', 'bt709',
+  '-g', String(Math.max(1, Math.round(meta.fps * 2))), '-r', String(meta.fps),
+];
+const phoneAudio = ['-c:a', 'aac', '-profile:a', 'aac_low', '-b:a', '192k', '-ar', '48000', '-ac', '2'];
+
+if (!flag('no-mux') && !onlyAudio && full && flag('share-only')) {
+  const share = path.join(RENDERS, opt('out', `share${SUFFIX}.mp4`)), final = path.join(RENDERS, `final${SUFFIX}.mp4`);
   const args = ['-y', '-hide_banner', '-loglevel', 'error',
-    '-framerate', String(meta.fps), '-i', path.join(FR, 'f%04d.png'),
-    ...(fs.existsSync(wavPath) && !flag('no-audio') ? ['-i', wavPath, '-map', '0:v:0', '-map', '1:a:0', '-c:a', 'aac', '-b:a', '192k'] : ['-map', '0:v:0']),
-    '-c:v', 'libx264', '-preset', 'slow', '-crf', '14', '-pix_fmt', 'yuv420p', '-r', String(meta.fps),
-    '-frames:v', String(meta.frames), '-movflags', '+faststart', out];
+    '-framerate', String(meta.fps), '-i', path.join(FR, `f%04d.${EXT}`),
+    ...(fs.existsSync(wavPath) && !flag('no-audio') ? ['-i', wavPath, '-map', '0:v:0', '-map', '1:a:0', ...phoneAudio] : ['-map', '0:v:0']),
+    ...phoneVideo(24, PRESET),
+    '-frames:v', String(meta.frames), '-movflags', '+faststart', share];
+  const tEnc = Date.now();
   const r = spawnSync('ffmpeg', args, { stdio: 'inherit' });
   if (r.status !== 0) { console.error('ffmpeg failed'); process.exit(1); }
+  fs.copyFileSync(share, final);
+  console.log(`encode ${path.basename(share)} in ${((Date.now() - tEnc) / 1000).toFixed(1)}s`);
+  console.log('wrote', share, '(single encode; final.mp4 is the same file)');
+} else if (!flag('no-mux') && !onlyAudio && full) {
+  const out = path.join(RENDERS, opt('out', `final${SUFFIX}.mp4`));
+  const args = ['-y', '-hide_banner', '-loglevel', 'error',
+    '-framerate', String(meta.fps), '-i', path.join(FR, `f%04d.${EXT}`),
+    ...(fs.existsSync(wavPath) && !flag('no-audio') ? ['-i', wavPath, '-map', '0:v:0', '-map', '1:a:0', ...phoneAudio] : ['-map', '0:v:0']),
+    ...phoneVideo(14, PRESET),
+    '-frames:v', String(meta.frames), '-movflags', '+faststart', out];
+  const tEnc = Date.now();
+  const r = spawnSync('ffmpeg', args, { stdio: 'inherit' });
+  if (r.status !== 0) { console.error('ffmpeg failed'); process.exit(1); }
+  console.log(`encode ${path.basename(out)} in ${((Date.now() - tEnc) / 1000).toFixed(1)}s`);
   console.log('wrote', out);
 
   if (meta.narration && meta.narration.length && !flag('no-captions')) {
@@ -199,16 +277,18 @@ if (!flag('no-mux') && !onlyAudio && full) {
 if (onlyAudio && !flag('no-mux') && fs.existsSync(path.join(RENDERS, `final${SUFFIX}.mp4`))) {
   const tmp = path.join(RENDERS, 'final-remux.mp4');
   const r = spawnSync('ffmpeg', ['-y', '-hide_banner', '-loglevel', 'error', '-i', path.join(RENDERS, `final${SUFFIX}.mp4`), '-i', wavPath,
-    '-map', '0:v:0', '-map', '1:a:0', '-c:v', 'copy', '-c:a', 'aac', '-b:a', '192k', '-shortest', '-movflags', '+faststart', tmp], { stdio: 'inherit' });
+    '-map', '0:v:0', '-map', '1:a:0', '-c:v', 'copy', ...phoneAudio, '-shortest', '-movflags', '+faststart', tmp], { stdio: 'inherit' });
   if (r.status !== 0) { console.error('remux failed'); process.exit(1); }
   fs.renameSync(tmp, path.join(RENDERS, `final${SUFFIX}.mp4`));
   console.log('remuxed the new audio into', path.join(RENDERS, `final${SUFFIX}.mp4`));
 }
 // --share: a smaller encode for sending to a phone (CRF 24)
-if (flag('share') && fs.existsSync(path.join(RENDERS, `final${SUFFIX}.mp4`))) {
+if (flag('share') && !flag('share-only') && fs.existsSync(path.join(RENDERS, `final${SUFFIX}.mp4`))) {
   const out = path.join(RENDERS, `share${SUFFIX}.mp4`);
-  const r = spawnSync('ffmpeg', ['-y', '-hide_banner', '-loglevel', 'error', '-i', path.join(RENDERS, `final${SUFFIX}.mp4`), '-c:v', 'libx264', '-crf', '24', '-preset', 'slow',
-    '-pix_fmt', 'yuv420p', '-c:a', 'aac', '-b:a', '192k', '-movflags', '+faststart', out], { stdio: 'inherit' });
+  const r = spawnSync('ffmpeg', ['-y', '-hide_banner', '-loglevel', 'error', '-i', path.join(RENDERS, `final${SUFFIX}.mp4`),
+    '-c:v', 'libx264', '-crf', '24', '-preset', 'slow', '-profile:v', 'high', '-level:v', '4.0',
+    '-pix_fmt', 'yuv420p', '-color_range', 'tv', '-colorspace', 'bt709', '-color_primaries', 'bt709', '-color_trc', 'bt709',
+    '-g', String(Math.max(1, Math.round(meta.fps * 2))), ...phoneAudio, '-movflags', '+faststart', out], { stdio: 'inherit' });
   if (r.status !== 0) { console.error('share encode failed'); process.exit(1); }
   console.log('wrote', out);
 }

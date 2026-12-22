@@ -1,0 +1,17 @@
+{
+  "id": "hug",
+  "once": true,
+  "speed": 0.6,
+  "amp": 1,
+  "notes": "both arms close with a soft spring",
+  "created": "2026-12-05",
+  "tags": [
+    "action",
+    "hug"
+  ],
+  "spring": {
+    "freq": 8,
+    "damp": 0.55
+  },
+  "overshoot": true
+}

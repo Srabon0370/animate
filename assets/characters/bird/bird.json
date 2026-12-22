@@ -1,0 +1,30 @@
+{
+  "id": "bird",
+  "name": "Bird",
+  "aliases": [
+    "bird",
+    "the bird"
+  ],
+  "kind": "bird",
+  "piece": "fox-and-star",
+  "palette": {
+    "plume": "#3f9f9a",
+    "under": "#fff0d2",
+    "beak": "#e0983e",
+    "crest": "#f6cf55"
+  },
+  "look": null,
+  "voice": {
+    "name": "en-US-AriaNeural",
+    "rate": "+6%",
+    "pitch": "+34Hz"
+  },
+  "scale": 0.72,
+  "hat": "none",
+  "tags": [
+    "bird",
+    "fox-and-star"
+  ],
+  "created": "2026-12-05",
+  "notes": "bird puppet; AriaNeural voice"
+}

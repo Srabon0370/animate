@@ -1,0 +1,31 @@
+{
+  "id": "bird-wren",
+  "name": "Wren",
+  "aliases": [
+    "wren",
+    "bird",
+    "the bird"
+  ],
+  "kind": "bird",
+  "piece": "kite-and-wind",
+  "palette": {
+    "plume": "#c98a4a",
+    "under": "#f8e9cf",
+    "beak": "#d98635",
+    "crest": "#8c7ad8"
+  },
+  "look": null,
+  "voice": {
+    "name": "en-US-AriaNeural",
+    "rate": "+6%",
+    "pitch": "+34Hz"
+  },
+  "scale": 0.72,
+  "hat": "none",
+  "tags": [
+    "bird",
+    "kite-and-wind"
+  ],
+  "created": "2026-12-07",
+  "notes": "bird puppet; AriaNeural voice"
+}

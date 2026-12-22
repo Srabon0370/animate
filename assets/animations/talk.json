@@ -1,0 +1,21 @@
+{
+  "id": "talk",
+  "loop": true,
+  "speed": 1,
+  "amp": 1,
+  "notes": "two-hand gesture beats, head nod on speech, mouth follows the voice word times",
+  "created": "2026-12-05",
+  "tags": [
+    "action",
+    "talk"
+  ],
+  "spring": {
+    "freq": 6,
+    "damp": 0.55
+  },
+  "gesture": 1,
+  "follow": {
+    "head": 0.45,
+    "ear": 0.05
+  }
+}

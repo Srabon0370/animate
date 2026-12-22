@@ -1,0 +1,13 @@
+{
+  "id": "star",
+  "name": "star",
+  "type": "star",
+  "piece": "fox-and-star",
+  "scale": 1,
+  "tags": [
+    "star",
+    "prop"
+  ],
+  "created": "2026-12-05",
+  "notes": "paper cutout: star"
+}

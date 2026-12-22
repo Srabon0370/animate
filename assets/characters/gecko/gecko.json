@@ -1,0 +1,30 @@
+{
+  "id": "gecko",
+  "name": "Gecko",
+  "aliases": [
+    "gecko",
+    "the gecko"
+  ],
+  "kind": "gecko",
+  "piece": "first-rain-look",
+  "palette": {
+    "body": "#d9a13a",
+    "bodyDark": "#b7802a",
+    "belly": "#fff3d0",
+    "spot": "#7a5420"
+  },
+  "look": null,
+  "voice": {
+    "name": "en-US-AriaNeural",
+    "rate": "+9%",
+    "pitch": "+22Hz"
+  },
+  "scale": 0.66,
+  "hat": "none",
+  "tags": [
+    "gecko",
+    "first-rain-look"
+  ],
+  "created": "2026-12-11",
+  "notes": "gecko puppet; AriaNeural voice"
+}

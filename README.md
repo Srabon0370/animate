@@ -2,6 +2,39 @@
 
 A Claude Code skill that makes short animated videos entirely in code: one `<canvas>`, drawn and scored procedurally, deterministic frame by frame, rendered to MP4 with a headless browser and ffmpeg. Explainers, histories, little stories — in one of the built-in styles, or in a new look matched from your own references.
 
+## SAR — a script in, a finished film out
+
+`bin/sar.mjs` turns a story script into a complete 2D paper-cut film in one command: analyzed cast,
+scenes and emotional arc, reusable rigged characters and layered sets, a per-character narration
+track, lip sync, music, foley, caption files, a measured review and QC, and an MP4 in either
+orientation. Characters, environments, props, rigs and animation timing live in a searchable asset
+library (`assets/`) and are reused across scenes and runs.
+
+```bash
+node bin/sar.mjs doctor             # check dependencies and print a fix for anything missing
+node bin/sar.mjs new my-story       # scaffold projects/my-story/story.txt + project.json
+node bin/sar.mjs story.txt          # horizontal 16:9, the default
+node bin/sar.mjs -H story.txt       # horizontal 1920x1080
+node bin/sar.mjs -V story.txt       # vertical 1080x1920
+node bin/sar.mjs -H -V story.txt    # both, one narrator
+node bin/sar.mjs --check story.txt  # plan, cast, scenes, warnings — no render
+node bin/sar.mjs selftest           # every sample, both formats, real Piper/QC checks — no render
+node bin/sar.mjs --json story.txt   # compact JSON result (also saved as renders/result.json)
+node bin/sar.mjs assets rabbit      # search the library
+```
+
+The full automatic pipeline is one command from a new script to playable MP4s. It creates or reuses
+characters, environments and props; narrates with a different voice for every speaker; times words
+and visemes; draws six-layer paper sets and rigged animation; mixes score, foley and ambience; runs
+text check, measured review and QC; and fixes caption overflow, black scenes or a broken encode
+where practical. `docs/PHASE5.md` covers the tooling/result contract, `docs/PHASE6.md` shows a
+new 15-beat, 3-character, dialogue-heavy demo measured end to end in both orientations, and
+`docs/PLAYBACK.md` records phone-profile playback tests, the H.264/AAC compatibility fix and the
+limits that still need a real-device check.
+
+[The full guide: install, script format, direction, the asset library, QC, troubleshooting](docs/SAR.md)
+· [The agent contract](docs/AGENT.md) · [Repo instructions for agents](AGENTS.md)
+
 ![the built-in styles](docs/styles.png)
 
 *The built-in styles, each a frame from its demo piece: cut paper, crosshatch ink, riso print, sketchbook, math, pixel, isometric — and the eighth slot: any other look, made from your references.*
@@ -54,7 +87,7 @@ Each style folder has a `STYLE.md` (its rules, palette, motion habits and a fram
 
 ## Install
 
-Requirements: [Claude Code](https://code.claude.com), Node 18+, [Playwright](https://playwright.dev) with Chromium, and ffmpeg on your PATH. Fonts are local system fonts with fallbacks for Windows, macOS and Linux. For voice-overs: Python with `faster-whisper` (word timing) and, optionally, the ElevenLabs connector in Claude (Settings → Connectors) for the voice.
+Requirements: [Claude Code](https://claude.com/claude-code), Node 18+, [Playwright](https://playwright.dev) with Chromium, and ffmpeg on your PATH. Fonts are local system fonts with fallbacks for Windows, macOS and Linux. For voice-overs: Python with `faster-whisper` (optional word timing) and, optionally, the ElevenLabs connector in Claude (Settings → Connectors) for the voice. For SAR's offline voices, run `python3 scripts/sar-piper.py`; `node bin/sar.mjs doctor` reports every SAR dependency and the exact fix for anything missing.
 
 ```bash
 npm i -g playwright && npx playwright install chromium

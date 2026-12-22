@@ -1,0 +1,13 @@
+{
+  "id": "bush",
+  "name": "bush",
+  "type": "bush",
+  "piece": "phase4-look",
+  "scale": 1,
+  "tags": [
+    "bush",
+    "prop"
+  ],
+  "created": "2026-12-15",
+  "notes": "paper cutout: bush"
+}

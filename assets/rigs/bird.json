@@ -1,0 +1,13 @@
+{
+  "kind": "bird",
+  "head": 1,
+  "body": 1,
+  "legs": 1,
+  "wing": 1,
+  "beak": 1,
+  "created": "2026-12-05",
+  "tags": [
+    "bird",
+    "rig"
+  ]
+}

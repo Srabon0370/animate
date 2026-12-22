@@ -1,0 +1,13 @@
+{
+  "id": "rock",
+  "name": "rock",
+  "type": "rock",
+  "piece": "phase4-look",
+  "scale": 1,
+  "tags": [
+    "rock",
+    "prop"
+  ],
+  "created": "2026-12-15",
+  "notes": "paper cutout: rock"
+}

@@ -1,0 +1,32 @@
+{
+  "id": "mira",
+  "name": "Mira",
+  "aliases": [
+    "mira",
+    "human",
+    "the human"
+  ],
+  "kind": "human",
+  "piece": "lantern-steps",
+  "palette": null,
+  "look": {
+    "skin": "#8a5638",
+    "hair": "#191312",
+    "top": "#8c7ad8",
+    "bottom": "#5b4f96",
+    "accent": "#f6cf55"
+  },
+  "voice": {
+    "name": "en-US-GuyNeural",
+    "rate": "0%",
+    "pitch": "-2Hz"
+  },
+  "scale": 1,
+  "hat": "hat",
+  "tags": [
+    "human",
+    "lantern-steps"
+  ],
+  "created": "2026-12-16",
+  "notes": "human puppet; GuyNeural voice"
+}

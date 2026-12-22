@@ -1,0 +1,27 @@
+{
+  "id": "meadow-lantern-rabbit",
+  "name": "Meadow (lantern-rabbit)",
+  "set": "meadow",
+  "piece": "lantern-rabbit",
+  "palette": {
+    "skyTop": "#4e7ea8",
+    "skyMid": "#9cc2d2",
+    "skyLow": "#ffbe80",
+    "sun": "#ffe9a8",
+    "hill1": "#75965f",
+    "hill2": "#5c8350",
+    "hill3": "#436b3f",
+    "ground": "#33552f",
+    "near": "#2c4a2c"
+  },
+  "props": [
+    "flower"
+  ],
+  "tags": [
+    "meadow",
+    "environment",
+    "lantern-rabbit"
+  ],
+  "created": "2026-12-07",
+  "notes": "paper-cut meadow plate; palette drives lib/scene/sets.js"
+}
