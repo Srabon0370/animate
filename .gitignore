@@ -12,5 +12,3 @@ plugins/**/review/
 pieces/
 .sar-cache/
 .env
-.sar-token
-.sar-view-key

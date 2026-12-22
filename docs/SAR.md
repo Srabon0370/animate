@@ -395,7 +395,7 @@ run commands; `--force` overwrites, and `--title`, `--format`, `--voice`, `--tts
 config.
 
 ```bash
-SAR share pieces/<name>        # re-upload an existing render
+SAR share pieces/<name>        # upload every rendered orientation of a piece (--format 16:9 picks one)
 ```
 
 ## Options
@@ -719,26 +719,40 @@ physical phones and iOS Safari remain untested. Details and limits are in
 
 ## A seventh film: a new place (coast), a new prop pair and a vertical mystery
 
-`samples/last-lighthouse.txt` — **The Last Lighthouse** — is a 26-line, 105.5 s mystery for `-V`. The
+`samples/last-lighthouse.txt` — **The Last Lighthouse** — is a 26-line, 105.5 s mystery. The
 brief supplied Scene 1 (three narration sentences, kept word for word and split one sentence per
 line) and the rest of the story was written in the same voice for this demo; the film ends at
 1:45.50 against the ~2 min target. It forced a new night-coast place and two props the library did
-not have:
+not have. The vertical film was rendered first, then the horizontal one from cached takes:
 
 ```bash
 node bin/sar.mjs -V --no-publish --workers 6 --name last-lighthouse samples/last-lighthouse.txt
+node bin/sar.mjs -H --no-publish --workers 6 --name last-lighthouse samples/last-lighthouse.txt
 ```
 
 | format | duration | frames | bytes | sha256 | review | QC |
 |---|---|---|---|---|---|---|
 | 9:16 — 1080×1920 | 105.500 s | 2532 | 49,920,907 | `af20bae6…e3af` | PASS | PASS 30/30 |
+| 16:9 — 1920×1080 | 105.500 s | 2532 | 50,595,965 | `841165cc…1f69` | PASS | PASS 30/30 |
 
-The run took 364.8 s (frames 110.2 s, encode 45.2 s, QC 127.7 s). Voice 105.48 s, 264/264 words with
+The vertical run took 364.8 s (frames 110.2 s, encode 45.2 s, QC 127.7 s). Voice 105.48 s, 264/264 words with
 espeak visemes, 2 speakers + narrator on 3 distinct local Piper models; 26/26 lines have a caption and
 someone on screen; cuts all on grid within 1 frame; review 0 dead beats, story arc 3/3 (low line 21,
 turn line 24, light 0.36–1.00), −14.2 LUFS, range 3.0 LU, −1.5 dBFS peak, −17.3 dB mean, 0.0 s
 silence; text check PASS with 0 cut-off/overlap. The encoded file is H.264 High@4.0 24 fps
 `yuv420p` BT.709 limited range + AAC-LC 48 kHz stereo, faststart (`moov` before `mdat`).
+
+The horizontal run took 489.0 s (frames 216.1 s, encode 43.0 s, QC 119.1 s): the voice takes and
+timeline were reused (`takes reused`), text check PASS with 0 cut-off/overlap, review PASS, QC
+PASS 30/30 with 0 warnings, and QC playback reported `played to ended, 1920x1080, play() resolved,
+no MediaError, 0 stall(s), 0 wait(s)`.
+
+- **One piece, two runs**: a second single-orientation run used to overwrite `result.json` so it
+  listed only that orientation, and `SAR share` uploaded only the last composed format. Fixed:
+  the record now lists every delivered film whose file is on disk, and `SAR share` uploads each
+  rendered orientation (`--format` picks one). Verified on this piece: a cached `-H` re-run took
+  0.4 s and wrote both formats to `result.json`; `SAR share pieces/last-lighthouse` uploaded both
+  films and printed one link for each.
 
 What the run added and fixed:
 
@@ -770,9 +784,9 @@ null, 3 requests / 2 Range, 0 stalls, 0 waits, monotonic clock; the seek left 0.
 55.003 s and resumed at 55.834 s with 1 `seeking` / 1 `seeked` event and 0 waits or stalls after
 it (seek 171 ms, resume 1043 ms). QC's own full playback also reached `ended` at 105.50 s.
 
-Limits of this run: only the vertical film was requested and rendered (no 16:9 file); the brief's
-story beyond Scene 1 is this demo's own text; Chromium Pixel 7 phone-profile playback was tested,
-physical phones and iOS Safari remain untested (see [`PLAYBACK.md`](PLAYBACK.md)).
+Limits of this run: the brief's story beyond Scene 1 is this demo's own text; Chromium Pixel 7
+phone-profile playback was tested on the vertical film, physical phones and iOS Safari remain
+untested (see [`PLAYBACK.md`](PLAYBACK.md)).
 
 ## Playback, measured
 

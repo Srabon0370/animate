@@ -498,15 +498,34 @@ async function main() {
   if (positionals[0] === 'share' || positionals[0] === 'publish') {
     const pieceDir = path.resolve(positionals[1] || '');
     const meta = JSON.parse(fs.readFileSync(path.join(pieceDir, 'piece.json'), 'utf8'));
-    const format = meta.formats?.[0] || (meta.format.width > meta.format.height ? '16:9' : '9:16');
     const run = readRun(pieceDir);
-    const entry = run.formats?.[format];
-    const res = await doPublish(pieceDir, {
-      format, title: meta.title, duration: entry?.duration ?? meta.format.duration,
-      checks: entry?.checks || 'manual', video: entry && path.join(pieceDir, entry.video),
+    const want = opt('format', null);
+    // every rendered orientation is uploaded: a piece can hold a 16:9 and a 9:16 film from two runs,
+    // and one `SAR share` must not drop the film that was rendered first. `--format` picks one.
+    let fmts = ['16:9', '9:16'].filter((f) => {
+      const e = run.formats?.[f];
+      return e && e.video && fs.existsSync(path.join(pieceDir, e.video)) && (!want || want === f);
     });
-    return finish({ ok: true, piece: path.relative(ROOT, pieceDir), download: res.download },
-      (p) => { log(`download: ${p.download}`); });
+    if (want && !fmts.length) throw new Error(`no rendered ${want} film in ${path.relative(ROOT, pieceDir)}`);
+    if (!fmts.length) {
+      const format = meta.formats?.[0] || (meta.format.width > meta.format.height ? '16:9' : '9:16');
+      if (want && want !== format) throw new Error(`no rendered ${want} film in ${path.relative(ROOT, pieceDir)}`);
+      fmts = [format];
+    }
+    const uploads = [];
+    for (const format of fmts) {
+      const entry = run.formats?.[format];
+      const res = await doPublish(pieceDir, {
+        format, title: meta.title, duration: entry?.duration ?? meta.format.duration,
+        checks: entry?.checks || 'manual', video: entry?.video ? path.join(pieceDir, entry.video) : undefined,
+      });
+      uploads.push({ format, video: entry?.video || null, download: res.download, bytes: res.bytes });
+    }
+    return finish({ ok: true, piece: path.relative(ROOT, pieceDir), download: uploads[0].download, downloads: uploads },
+      (p) => {
+        if (p.downloads.length === 1) log(`download: ${p.download}`);
+        else for (const u of p.downloads) log(`${u.format}: download ${u.download}`);
+      });
   }
 
   const scriptPath = positionals[0];
@@ -918,6 +937,12 @@ async function main() {
     if (!has('keep-frames')) cleanFrames(dir);
   }
 
+  // the record lists every film this piece delivers: a run of one orientation keeps the other
+  // orientation from an earlier run while its file is still on disk
+  const freshBy = new Map(results.map((r) => [r.format, r]));
+  const delivered = ['16:9', '9:16']
+    .filter((f) => freshBy.has(f) || (run.formats?.[f]?.video && fs.existsSync(path.join(dir, run.formats[f].video))))
+    .map((f) => freshBy.get(f) || { ...run.formats[f], format: f, cached: true, download: run.formats[f].download || null });
   const payload = {
     ok: !warnings.some((w) => /review FAIL|text: FAIL|QC FAIL/.test(w)),
     piece: path.relative(ROOT, dir),
@@ -926,7 +951,7 @@ async function main() {
     cast: story.cast.map((c) => ({ id: c.id, name: c.name, kind: c.kind })),
     scenes: story.scenes,
     plan: direction.map((d) => ({ shot: d.shot, set: d.set, light: d.light, action: d.action })),
-    formats: results,
+    formats: [...delivered, ...results.filter((r) => !delivered.some((d) => d.format === r.format))],
     warnings,
     timings: { analysisMs: stage.analysisMs, narrationMs: stage.narrationMs },
     tookMs: Date.now() - t0,

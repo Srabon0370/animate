@@ -17,7 +17,7 @@
 // `--full` loads the MP4 in an HTML5 <video> (muted, playsinline), lets it play from the first
 // frame to `ended`, samples currentTime, records MediaError / stalled / waiting events, captures a
 // mid-film and an end-frame screenshot, and reports whether the film reached its own duration.
-// `--probe` is the cheap version the QC stage runs: load, play a moment, check metadata, intrinsic
+// `--probe` is the cheap manual version: load, play a moment, check metadata, intrinsic
 // size and that the clock actually advances. Exit 0 when every film passes, 1 otherwise.
 import fs from 'node:fs';
 import http from 'node:http';
